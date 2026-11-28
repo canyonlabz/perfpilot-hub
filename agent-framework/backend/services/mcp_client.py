@@ -258,6 +258,32 @@ def _strip_secret_kwargs(args: dict | None) -> dict:
     }
 
 
+def _strip_injected_run_context(args: dict | None) -> dict:
+    """Drop the agent framework's injected run context before an MCP call.
+
+    AG2 1.3.x injects its run context (an object holding the live, non-
+    serializable event stream) into every tool invocation under a reserved
+    keyword. A tool that declares a context-typed parameter absorbs it; the
+    generic ``**kwargs`` MCP wrappers in ``mcp_tool_registry`` do not, so the
+    object lands in ``kwargs``. Forwarding it to the gateway makes the MCP
+    request serialization fail (the stream object is not JSON-serializable).
+
+    This run context is an agent-process concept and must never cross the MCP
+    wire: the protocol carries only the JSON arguments that match a tool's
+    input schema. (The MCP server injects its own, separate request/session
+    context into the tool implementation on its side; the two are unrelated.)
+    The reserved keyword name is imported from the agent framework so it tracks
+    the installed version rather than being hardcoded here.
+    """
+    if not isinstance(args, dict):
+        return {}
+    try:
+        from ag2.utils import CONTEXT_OPTION_NAME
+    except Exception:
+        CONTEXT_OPTION_NAME = "__ctx__"
+    return {key: value for key, value in args.items() if key != CONTEXT_OPTION_NAME}
+
+
 async def resolve_mcp_http_headers() -> dict[str, str]:
     """Mint ``Authorization: Bearer`` for Web-UI. Empty dict for A2A."""
     if not _is_web_ui():
@@ -287,9 +313,14 @@ async def resolve_mcp_http_headers() -> dict[str, str]:
 
 
 async def prepare_mcp_call(tool_name: str, args: dict | None) -> dict:
-    """Web-UI: preflight BYOT tools and strip secret kwargs. A2A: pass through."""
+    """Web-UI: preflight BYOT tools and strip secret kwargs. A2A: pass through.
+
+    Both paths first drop the agent framework's injected run context (see
+    ``_strip_injected_run_context``), which must never reach the gateway.
+    """
+    args = _strip_injected_run_context(args)
     if not _is_web_ui():
-        return dict(args) if isinstance(args, dict) else {}
+        return dict(args)
     byot = _byot_name(tool_name)
     if byot:
         user_id = _web_ui_user_id()
@@ -449,7 +480,7 @@ class MCPClient:
         self._require_connected()
         if not use_cache or self._tool_catalog_cache is None:
             self._tool_catalog_cache = await self._client.list_tools()
-        return filter_tools(self._tool_catalog_cache, self._config.allowed_namespaces)
+        return filter_tools(self._tool_catalog_cache or [], self._config.allowed_namespaces)
 
     async def list_tools_raw(self) -> list:
         """Return the unfiltered tool catalog (admin / smoke-test use only).

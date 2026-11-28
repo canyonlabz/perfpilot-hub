@@ -14,6 +14,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during November
 - [📝 5. Specialist agent instructions accuracy](#5-specialist-agent-instructions-accuracy)
 - [🤖 8. AG2 1.3.2 and AG-UI 1.0](#8-ag2-132-and-ag-ui-10)
 - [🔑 9. LLM provider config hygiene](#9-llm-provider-config-hygiene)
+- [🐛 10. AG2 1.3.2 tool run-context leak into MCP calls](#10-ag2-132-tool-run-context-leak-into-mcp-calls)
 - [✨ 6. Files created](#6-files-created)
 - [🔧 7. Files modified](#7-files-modified)
 - [📚 Previous Changelogs](#previous-changelogs)
@@ -335,6 +336,33 @@ secrets.
 
 ---
 
+## 🐛 10. AG2 1.3.2 tool run-context leak into MCP calls
+
+**Branch:** `upgrade/ag2-1.3.2-agui-1.0.0`
+
+AG2 1.3.x injects its run context (an object holding the live, non-serializable
+`ag2.stream.MemoryStream`) into every tool invocation under the reserved
+`CONTEXT_OPTION_NAME` (`"__ctx__"`) keyword; a tool absorbs it via a
+context-typed parameter and AG2 excludes it from the advertised schema. The
+generic `**kwargs` gateway-MCP wrappers in `services/mcp_tool_registry.py`
+declare no such parameter, so `__ctx__` was swept into `kwargs` and forwarded to
+the FastMCP gateway, where request serialization failed with
+`PydanticSerializationError: Unable to serialize unknown type:
+<class 'ag2.stream.MemoryStream'>`. Every gateway tool call from a specialist
+(e.g. `blazemeter_get_workspaces`) died after the retry budget.
+
+- **Fix:** `services/mcp_client.py::prepare_mcp_call()` — the single chokepoint
+  every MCP dispatch path shares — now strips the injected run context via
+  `_strip_injected_run_context()` before any args reach the gateway, importing
+  the reserved keyword from `ag2.utils` so it tracks the installed AG2 version.
+- The agent-side AG2 run context and the server-side FastMCP request/session
+  `Context` are unrelated concepts in separate processes; neither belongs on the
+  MCP wire, which carries only JSON arguments matching the tool input schema.
+- Provider-agnostic (not Anthropic-specific) and affects any agent that
+  registers gateway MCP tools. Covered by a new hermetic regression test.
+
+---
+
 ## ✨ 6. Files created
 
 | File | Purpose |
@@ -348,6 +376,7 @@ secrets.
 | `tests/agent_framework/services/test_task_result_fields.py` | 16 tests for whitelisted key-field extraction |
 | `tests/agent_framework/services/test_completion_summary_enrichment.py` | 7 tests for completion summary enrichment |
 | `tests/agent_framework/agents/test_execution_agent_gateway_registration.py` | 3 tests for gateway MCP tool registration |
+| `tests/agent_framework/services/test_mcp_client_context_strip.py` | 4 regression tests: AG2 `__ctx__` run context stripped before MCP dispatch |
 
 ## 🔧 7. Files modified
 
@@ -374,6 +403,7 @@ secrets.
 | `tests/agent_framework/services/test_llm_provider_config.py` | `llm_model` migration + hard-cut / fallback / precedence / default coverage |
 | `aspire/apphost.cs` | Optional `anthropic-api-key` parameter + commented `ANTHROPIC_API_KEY` injection on `perfpilot-a2a` / `perfpilot-agui` |
 | `docs/aspire/aspire-setup-guide.md` | Documented the optional `anthropic-api-key` user-secret |
+| `agent-framework/backend/services/mcp_client.py` | `prepare_mcp_call()` strips AG2's injected `__ctx__` run context before gateway dispatch (`_strip_injected_run_context`) |
 
 ---
 
