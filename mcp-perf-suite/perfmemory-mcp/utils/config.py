@@ -120,7 +120,7 @@ def load_config() -> dict:
             "openai_model": os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
             "azure_api_key": os.getenv("AZURE_OPENAI_API_KEY", ""),
             "azure_endpoint": os.getenv("AZURE_OPENAI_ENDPOINT", ""),
-            "azure_deployment": os.getenv("AZURE_OPENAI_DEPLOYMENT", "text-embedding-3-small"),
+            "azure_deployment": os.getenv("AZURE_OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
             "azure_api_version": os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-15-preview"),
             "ollama_base_url": os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
             "ollama_model": os.getenv("OLLAMA_EMBEDDING_MODEL", "nomic-embed-text"),

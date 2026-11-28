@@ -411,7 +411,7 @@ All configuration is managed through environment variables (via `.env` file loca
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI embedding model |
 | `AZURE_OPENAI_API_KEY` | — | Azure OpenAI API key |
 | `AZURE_OPENAI_ENDPOINT` | — | Azure OpenAI endpoint URL |
-| `AZURE_OPENAI_DEPLOYMENT` | `text-embedding-3-small` | Azure deployment name |
+| `AZURE_OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Azure embedding deployment name |
 | `AZURE_OPENAI_API_VERSION` | `2024-02-15-preview` | Azure API version |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama instance URL |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Ollama embedding model |
