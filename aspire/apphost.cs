@@ -15,6 +15,18 @@ var postgresDb = builder.AddParameter("postgres-db");
 
 var openAiApiKey = builder.AddParameter("openai-api-key", secret: true);
 
+// Optional Anthropic chat provider — NOT used by the default OpenAI setup.
+// Uncomment this (and the matching `.WithEnvironment("ANTHROPIC_API_KEY", ...)`
+// lines on the `perfpilot-a2a` / `perfpilot-agui` resources further below) when
+// an agent's config YAML selects `provider: anthropic`, so the backend can
+// reach Anthropic. For the parameter marked `secret: true`, also run:
+//     dotnet user-secrets set "Parameters:anthropic-api-key" <value> --id perfpilot-aspire-apphost
+// otherwise Aspire will block startup and prompt interactively for a value.
+// Max output tokens are intentionally not set here: the backend default
+// (DEFAULT_ANTHROPIC_MAX_TOKENS) applies, so this AppHost carries no model
+// default that could go stale. Set ANTHROPIC_MAX_TOKENS only to override it.
+var anthropicApiKey = builder.AddParameter("anthropic-api-key", secret: true);
+
 // Cert-protected test-environment secrets — NOT used in this local setup.
 // Uncomment these (and their matching `.WithEnvironment(...)` lines on the
 // `perfpilot-mcp-jmeter` / `perfpilot-mcp-playwright` resources further
@@ -231,6 +243,8 @@ var a2aServer = builder.AddDockerfile("perfpilot-a2a", repoRoot, "docker/agent-b
     .WithEnvironment("PERFAGENT_STATE_SSLMODE", "disable")
     .WithEnvironment("LLM_PROVIDER", "openai")
     .WithEnvironment("OPENAI_API_KEY", openAiApiKey)
+    // Enable alongside the `anthropic-api-key` parameter near the top of this file:
+    .WithEnvironment("ANTHROPIC_API_KEY", anthropicApiKey)
     .WithEnvironment("GATEWAY_MCP_URL", gatewayMcpUrl)
     .WithEnvironment("PLAYWRIGHT_MCP_URL", playwrightMcpUrl)
     .WithExternalHttpEndpoints()
@@ -259,6 +273,8 @@ var aguiServer = builder.AddDockerfile("perfpilot-agui", repoRoot, "docker/agent
     .WithEnvironment("PERFAGENT_STATE_SSLMODE", "disable")
     .WithEnvironment("LLM_PROVIDER", "openai")
     .WithEnvironment("OPENAI_API_KEY", openAiApiKey)
+    // Enable alongside the `anthropic-api-key` parameter near the top of this file:
+    .WithEnvironment("ANTHROPIC_API_KEY", anthropicApiKey)
     .WithEnvironment("GATEWAY_MCP_URL", gatewayMcpUrl)
     .WithEnvironment("PLAYWRIGHT_MCP_URL", playwrightMcpUrl)
     .WithEnvironment("PERFPILOT_SECRETS_MASTER_KEY", perfPilotSecretsMasterKey)

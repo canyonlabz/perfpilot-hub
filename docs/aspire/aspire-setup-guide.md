@@ -155,11 +155,17 @@ dotnet user-secrets set "Parameters:perfpilot-secrets-master-key" "<base64-32-by
 
 ### Optional secrets (commented out in `apphost.cs`)
 
-The Playwright certificate and JMeter JKS keystore parameters are commented
-out in `apphost.cs` by default. Only uncomment and set these if your test
-environment requires mTLS or a password-protected JKS keystore:
+The Anthropic chat provider, the Playwright certificate, and the JMeter JKS
+keystore parameters are commented out in `apphost.cs` by default. Only uncomment
+and set these if you need them — the Anthropic key only when an agent's config
+YAML selects `provider: anthropic` (the default local setup uses OpenAI), and
+the cert/keystore secrets only when your test environment requires mTLS or a
+password-protected JKS keystore:
 
 ```powershell
+# ── Anthropic chat provider (A2A + AG-UI) ────────────────────────────────
+dotnet user-secrets set "Parameters:anthropic-api-key" "<anthropic-api-key>" --id perfpilot-aspire-apphost
+
 # ── Playwright MCP (certificate handling) ────────────────────────────────
 dotnet user-secrets set "Parameters:playwright-cert-passphrase"     "<passphrase>" --id perfpilot-aspire-apphost
 dotnet user-secrets set "Parameters:playwright-cert-auto-select-cn" "<cert-cn>"    --id perfpilot-aspire-apphost

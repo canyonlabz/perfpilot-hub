@@ -313,6 +313,20 @@ shared `docker/.env.example`.
 `claude-haiku-5-5` (1,000,000-token context). `max_tokens` is a per-request
 output cap, not a reservation, so this only lifts a truncation limit.
 
+### 9f. Aspire AppHost Anthropic chat wiring
+
+The file-based AppHost (`aspire/apphost.cs`) previously injected only
+`OPENAI_API_KEY` into the `perfpilot-a2a` / `perfpilot-agui` backends, so an
+Aspire-run stack could not use the Anthropic chat provider the rest of this
+branch added. The AppHost now carries an **optional** `anthropic-api-key`
+parameter plus matching `ANTHROPIC_API_KEY` injection lines, following the same
+commented opt-in convention as the Playwright/JMeter certificate secrets so
+OpenAI-only runs are unaffected (no forced interactive prompt). No
+`ANTHROPIC_MAX_TOKENS` is hard-coded in the AppHost — the backend default
+applies. `docs/aspire/aspire-setup-guide.md` documents the
+`dotnet user-secrets set "Parameters:anthropic-api-key" ...` step under optional
+secrets.
+
 ---
 
 ## ✨ 6. Files created
@@ -352,6 +366,8 @@ output cap, not a reservation, so this only lifts a truncation limit.
 | `mcp-perf-suite/perfmemory-mcp/utils/config.py` + `services/embeddings.py` | `AZURE_OPENAI_DEPLOYMENT` → `AZURE_OPENAI_EMBEDDING_MODEL` (embeddings) |
 | `mcp-perf-suite/perfmemory-mcp/.env.example` + `README.md`, `docker/perfmemory-mcp/.env.example` + `README.md` | Azure embedding env var rename |
 | `tests/agent_framework/services/test_llm_provider_config.py` | `llm_model` migration + hard-cut / fallback / precedence / default coverage |
+| `aspire/apphost.cs` | Optional `anthropic-api-key` parameter + commented `ANTHROPIC_API_KEY` injection on `perfpilot-a2a` / `perfpilot-agui` |
+| `docs/aspire/aspire-setup-guide.md` | Documented the optional `anthropic-api-key` user-secret |
 
 ---
 
