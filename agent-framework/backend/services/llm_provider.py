@@ -51,10 +51,14 @@ DEFAULT_AZURE_API_VERSION = "2024-02-15-preview"
 # Anthropic default model is a placeholder alias; operators set the real model
 # via the `ANTHROPIC_MODEL` env var or the agent's `llm_provider` YAML block.
 DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5"
-# Max OUTPUT tokens per request (not the context window). Defaulted to the output
-# ceiling of the current example model (claude-haiku-5-5 = 128k). This is a cap,
-# not a reservation; operators override via ANTHROPIC_MAX_TOKENS or the YAML block.
-DEFAULT_ANTHROPIC_MAX_TOKENS = 128000
+# Max OUTPUT tokens per request (not the context window, and not the model's
+# output ceiling). Kept under the Anthropic SDK's non-streaming safety limit
+# (~21,333 tokens by default): a larger non-streaming request is rejected by the
+# SDK with "Streaming is required for operations that may take longer than 10
+# minutes" before it is ever sent. 16384 is ample for a chat/agent reply. This
+# is a cap, not a reservation; operators override via ANTHROPIC_MAX_TOKENS or the
+# YAML block, but values above the non-streaming limit require streaming.
+DEFAULT_ANTHROPIC_MAX_TOKENS = 16384
 DEFAULT_TEMPERATURE = 1.0
 
 # Single source of the per-provider default model. Adding a vendor is one entry

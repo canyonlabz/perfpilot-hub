@@ -145,7 +145,7 @@ Needs the `ag2[anthropic]` extra (already in the image).
 | `ANTHROPIC_API_KEY` | Anthropic API key *(sensitive — must not be shared or committed)* |
 | `ANTHROPIC_MODEL` | Chat model name (e.g. `claude-haiku-5-5`) |
 | `ANTHROPIC_BASE_URL` | Optional; blank uses Anthropic's default endpoint |
-| `ANTHROPIC_MAX_TOKENS` | Max output tokens per request; required by the Messages API (e.g. `128000` for claude-haiku-5-5) |
+| `ANTHROPIC_MAX_TOKENS` | Max output tokens per request; required by the Messages API. Keep under the SDK non-streaming limit (~21,333); default `16384` |
 
 #### `ollama` (local, no cloud dependency)
 

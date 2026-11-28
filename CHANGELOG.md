@@ -306,12 +306,18 @@ shared `docker/.env.example`.
   only the new var; operators using `EMBEDDING_PROVIDER=azure_openai` update
   their env. OpenAI (the default) and Ollama embedding setups are unaffected.
 
-### 9e. Anthropic max-output default raised
+### 9e. Anthropic max-output default set to 16384
 
-`DEFAULT_ANTHROPIC_MAX_TOKENS` and the `ANTHROPIC_MAX_TOKENS` examples move from
-`4096` to `128000`, the documented output ceiling of the example model
-`claude-haiku-5-5` (1,000,000-token context). `max_tokens` is a per-request
-output cap, not a reservation, so this only lifts a truncation limit.
+`DEFAULT_ANTHROPIC_MAX_TOKENS` and the `ANTHROPIC_MAX_TOKENS` examples are set to
+`16384` (up from the original `4096`). `max_tokens` is a per-request **output
+cap**, not the model's output ceiling: the Anthropic Python SDK rejects a
+non-streaming request whose `max_tokens` exceeds its non-streaming safety limit
+(~21,333 tokens) with "Streaming is required for operations that may take longer
+than 10 minutes." An interim default of `128000` (the model's output ceiling)
+tripped that guard and broke every non-streaming Anthropic call — the Web-UI
+Orchestrator and any Anthropic-configured specialist. `16384` stays safely under
+the limit while remaining ample for chat/agent replies; operators needing larger
+outputs must use streaming.
 
 ### 9f. Aspire AppHost Anthropic chat wiring
 
@@ -356,13 +362,13 @@ secrets.
 | `agent-framework/backend/agents/execution-agent/INSTRUCTIONS.md` | Added §2 MCP tools runtime discovery + "How to use your tools"; renamed §3 to "composite agent tools"; rewrote §5.1 point 3 as permissive |
 | `agent-framework/backend/agents/execution-agent/agent.py` | Added `GATEWAY_MCP_NAMESPACES` constant and `_register_gateway_tools()` helper; `build_execution_agent()` registers gateway MCP tools |
 | `agent-framework/backend/agents/execution-agent/config.example.yaml` | Updated §2 comment with full 18-tool non-deprecated `blazemeter_*` catalog |
-| `agent-framework/backend/services/llm_provider.py` | `_resolve_llm_model()` + `DEFAULT_MODELS` / `PROVIDER_MODEL_ENV` maps; legacy model keys raise; `DEFAULT_ANTHROPIC_MAX_TOKENS` 4096→128000 |
+| `agent-framework/backend/services/llm_provider.py` | `_resolve_llm_model()` + `DEFAULT_MODELS` / `PROVIDER_MODEL_ENV` maps; legacy model keys raise; `DEFAULT_ANTHROPIC_MAX_TOKENS` set to 16384 (under the SDK non-streaming limit) |
 | `agent-framework/backend/services/model_adapters/{openai,ollama,anthropic}.py` | Read the single `llm_model` key |
 | `agent-framework/backend/core/base_agent.py` | Corrected stale `utils/llm_provider.py` loader-path docstring |
 | `agent-framework/backend/config/agents.example.yaml` + `agents/*/config.example.yaml` | `llm_model` key; provider list / loader-path nits; orchestrator example fix |
-| `agent-framework/backend/.env.example` | `llm_model` fallback note; `ANTHROPIC_MAX_TOKENS=128000` |
+| `agent-framework/backend/.env.example` | `llm_model` fallback note; `ANTHROPIC_MAX_TOKENS=16384` |
 | `docker/agent-backend/.env.example` + `README.md` | Anthropic chat provider rows; `llm_model` fallback note |
-| `docker/.env.example` | Anthropic chat section; Azure embedding/chat collision removed; `ANTHROPIC_MAX_TOKENS=128000` |
+| `docker/.env.example` | Anthropic chat section; Azure embedding/chat collision removed; `ANTHROPIC_MAX_TOKENS=16384` |
 | `mcp-perf-suite/perfmemory-mcp/utils/config.py` + `services/embeddings.py` | `AZURE_OPENAI_DEPLOYMENT` → `AZURE_OPENAI_EMBEDDING_MODEL` (embeddings) |
 | `mcp-perf-suite/perfmemory-mcp/.env.example` + `README.md`, `docker/perfmemory-mcp/.env.example` + `README.md` | Azure embedding env var rename |
 | `tests/agent_framework/services/test_llm_provider_config.py` | `llm_model` migration + hard-cut / fallback / precedence / default coverage |
