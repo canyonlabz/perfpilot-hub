@@ -4,7 +4,7 @@ Anthropic is the first genuinely different vendor: its AG2 typed config
 (``AnthropicConfig``) is shaped unlike OpenAI's. Grounding against the installed
 AG2 ``AnthropicConfig`` (a slotted dataclass):
 
-- flat fields ``model``, ``max_tokens`` (default 4096), ``api_key``,
+- flat fields ``model``, ``max_tokens`` (default 128000), ``api_key``,
   ``base_url``, ``http_client``;
 - ``temperature`` / ``top_p`` / ``top_k`` exist but are **deprecated and
   ignored** - the Anthropic Messages API version AG2 targets rejects them with

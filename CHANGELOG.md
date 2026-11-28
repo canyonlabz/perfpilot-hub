@@ -13,6 +13,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during November
 - [🔌 4. Execution-agent gateway MCP tool registration](#4-execution-agent-gateway-mcp-tool-registration)
 - [📝 5. Specialist agent instructions accuracy](#5-specialist-agent-instructions-accuracy)
 - [🤖 8. AG2 1.3.2 and AG-UI 1.0](#8-ag2-132-and-ag-ui-10)
+- [🔑 9. LLM provider config hygiene](#9-llm-provider-config-hygiene)
 - [✨ 6. Files created](#6-files-created)
 - [🔧 7. Files modified](#7-files-modified)
 - [📚 Previous Changelogs](#previous-changelogs)
@@ -240,8 +241,77 @@ read their parameter descriptions.
 
 `agent-framework/backend/requirements.txt` and `pyproject.toml` pin
 `ag2[ag-ui,openai,anthropic,ollama]==1.3.2` and `ag-ui-protocol==1.0.0`.
-`docker/agent-backend/requirements.txt` still declares the previous
-`ag2[ag-ui]>=0.13.3,<0.14` range.
+`docker/agent-backend/requirements.txt` mirrors those pins
+(`ag2[ag-ui,openai,anthropic,ollama]==1.3.2`, `ag-ui-protocol==1.0.0`,
+`openai>=3.45.0,<4`).
+
+---
+
+## 🔑 9. LLM provider config hygiene
+
+**Branch:** `upgrade/ag2-1.3.2-agui-1.0.0`
+
+Follow-on cleanup to the AG2/AG-UI upgrade (§8), tightening how the agent LLM
+model and provider credentials are configured. Two breaking changes are flagged
+below.
+
+### 9a. Single generic `llm_model` key (BREAKING)
+
+The four provider-specific model keys (`openai_model`, `azure_deployment`,
+`ollama_model`, `anthropic_model`) are replaced by one generic `llm_model` in
+the agent `llm_provider` YAML block (for `azure_openai` this is the deployment
+name). Resolution is centralized in `services/llm_provider.py`:
+`_resolve_llm_model()` picks `llm_model` → the provider-scoped env var
+(`OPENAI_MODEL` / `AZURE_OPENAI_DEPLOYMENT` / `OLLAMA_MODEL` / `ANTHROPIC_MODEL`,
+used only as a fallback) → the per-provider default in a new `DEFAULT_MODELS`
+map. The per-vendor adapters now read only `llm_model`.
+
+- **Breaking:** a legacy provider-specific model key now raises `ValueError`
+  naming `llm_model` — this also turns the old silent "wrong key for the
+  provider" mismatch into a loud failure. Operators update their config YAML.
+- All committed example YAMLs (`config/agents.example.yaml` and the 7
+  `agents/*/config.example.yaml`) use `llm_model`, with a new commented
+  Anthropic example added to the global file.
+- `test_llm_provider_config.py` migrated to `llm_model` and extended with
+  hard-cut, env-fallback, precedence, and per-provider default coverage.
+
+### 9b. Example/doc accuracy nits
+
+- Corrected stale loader-path references (`utils/llm_provider.py` →
+  `services/llm_provider.py`; `utils/base_agent.py` → `core/base_agent.py`) in
+  `core/base_agent.py` and several `config.example.yaml` headers.
+- `config/agents.example.yaml` provider list now includes `anthropic`.
+- Fixed the orchestrator `config.example.yaml` example that paired
+  `provider: openai` with an unparseable `azure_deployment:gpt-5-mini`.
+
+### 9c. Docker Anthropic chat configuration
+
+- `docker/agent-backend/.env.example` + README and the full-stack
+  `docker/.env.example` now document the Anthropic chat provider
+  (`ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` / `ANTHROPIC_BASE_URL` /
+  `ANTHROPIC_MAX_TOKENS`) and list `anthropic` in the provider options. The
+  `*_MODEL` / `*_DEPLOYMENT` env vars are documented as fallbacks for the YAML
+  `llm_model`; the API keys are the per-provider secrets shared across enabled
+  providers.
+
+### 9d. Azure embedding env var renamed (BREAKING)
+
+PerfMemory's Azure embedding deployment env var is renamed from
+`AZURE_OPENAI_DEPLOYMENT` to `AZURE_OPENAI_EMBEDDING_MODEL`, matching the
+`OPENAI_EMBEDDING_MODEL` / `OLLAMA_EMBEDDING_MODEL` convention and removing its
+collision with the agent chat deployment (`AZURE_OPENAI_DEPLOYMENT`) in the
+shared `docker/.env.example`.
+
+- **Breaking (Azure embeddings only):** `perfmemory-mcp/utils/config.py` reads
+  only the new var; operators using `EMBEDDING_PROVIDER=azure_openai` update
+  their env. OpenAI (the default) and Ollama embedding setups are unaffected.
+
+### 9e. Anthropic max-output default raised
+
+`DEFAULT_ANTHROPIC_MAX_TOKENS` and the `ANTHROPIC_MAX_TOKENS` examples move from
+`4096` to `128000`, the documented output ceiling of the example model
+`claude-haiku-5-5` (1,000,000-token context). `max_tokens` is a per-request
+output cap, not a reservation, so this only lifts a truncation limit.
 
 ---
 
@@ -272,6 +342,16 @@ read their parameter descriptions.
 | `agent-framework/backend/agents/execution-agent/INSTRUCTIONS.md` | Added §2 MCP tools runtime discovery + "How to use your tools"; renamed §3 to "composite agent tools"; rewrote §5.1 point 3 as permissive |
 | `agent-framework/backend/agents/execution-agent/agent.py` | Added `GATEWAY_MCP_NAMESPACES` constant and `_register_gateway_tools()` helper; `build_execution_agent()` registers gateway MCP tools |
 | `agent-framework/backend/agents/execution-agent/config.example.yaml` | Updated §2 comment with full 18-tool non-deprecated `blazemeter_*` catalog |
+| `agent-framework/backend/services/llm_provider.py` | `_resolve_llm_model()` + `DEFAULT_MODELS` / `PROVIDER_MODEL_ENV` maps; legacy model keys raise; `DEFAULT_ANTHROPIC_MAX_TOKENS` 4096→128000 |
+| `agent-framework/backend/services/model_adapters/{openai,ollama,anthropic}.py` | Read the single `llm_model` key |
+| `agent-framework/backend/core/base_agent.py` | Corrected stale `utils/llm_provider.py` loader-path docstring |
+| `agent-framework/backend/config/agents.example.yaml` + `agents/*/config.example.yaml` | `llm_model` key; provider list / loader-path nits; orchestrator example fix |
+| `agent-framework/backend/.env.example` | `llm_model` fallback note; `ANTHROPIC_MAX_TOKENS=128000` |
+| `docker/agent-backend/.env.example` + `README.md` | Anthropic chat provider rows; `llm_model` fallback note |
+| `docker/.env.example` | Anthropic chat section; Azure embedding/chat collision removed; `ANTHROPIC_MAX_TOKENS=128000` |
+| `mcp-perf-suite/perfmemory-mcp/utils/config.py` + `services/embeddings.py` | `AZURE_OPENAI_DEPLOYMENT` → `AZURE_OPENAI_EMBEDDING_MODEL` (embeddings) |
+| `mcp-perf-suite/perfmemory-mcp/.env.example` + `README.md`, `docker/perfmemory-mcp/.env.example` + `README.md` | Azure embedding env var rename |
+| `tests/agent_framework/services/test_llm_provider_config.py` | `llm_model` migration + hard-cut / fallback / precedence / default coverage |
 
 ---
 
@@ -292,4 +372,4 @@ read their parameter descriptions.
 
 ---
 
-*Last Updated: November 22, 2026*
+*Last Updated: November 28, 2026*

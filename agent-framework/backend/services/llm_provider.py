@@ -50,8 +50,11 @@ DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 DEFAULT_AZURE_API_VERSION = "2024-02-15-preview"
 # Anthropic default model is a placeholder alias; operators set the real model
 # via the `ANTHROPIC_MODEL` env var or the agent's `llm_provider` YAML block.
-DEFAULT_ANTHROPIC_MODEL = "claude-3-5-sonnet-latest"
-DEFAULT_ANTHROPIC_MAX_TOKENS = 4096
+DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5"
+# Max OUTPUT tokens per request (not the context window). Defaulted to the output
+# ceiling of the current example model (claude-haiku-5-5 = 128k). This is a cap,
+# not a reservation; operators override via ANTHROPIC_MAX_TOKENS or the YAML block.
+DEFAULT_ANTHROPIC_MAX_TOKENS = 128000
 DEFAULT_TEMPERATURE = 1.0
 
 # Single source of the per-provider default model. Adding a vendor is one entry
