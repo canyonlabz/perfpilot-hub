@@ -42,8 +42,10 @@ this module can be imported in environments without FastMCP installed
 
 import logging
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 log = logging.getLogger(__name__)
 
@@ -210,6 +212,108 @@ class McpPreflightError(Exception):
     """Web-UI BYOT binding or JWT missing. Do not call the MCP."""
 
 
+# One entry per running specialist task. The HTTP request clears the shared
+# caller slot when its response ends; this map does not. The value is the
+# opaque user id already stored on that task. It is not a PAT or a JWT.
+_web_ui_task_users: dict[str, str] = {}
+# Set for the duration of one specialist task so in-process MCP clients
+# (composite tools, passthrough) mint for that task after the shared slot
+# is cleared. Tool wrappers that receive the AG2 run object pass task id
+# explicitly and do not depend on this variable crossing a worker thread.
+_mcp_task_id: ContextVar[str | None] = ContextVar(
+    "perfpilot_mcp_task_id", default=None
+)
+
+
+def _normalize_task_id(task_id: object) -> str | None:
+    if task_id is None:
+        return None
+    text = str(task_id).strip()
+    return text or None
+
+
+def _context_option_name() -> str:
+    try:
+        from ag2.utils import CONTEXT_OPTION_NAME
+    except Exception:
+        return "__ctx__"
+    return CONTEXT_OPTION_NAME
+
+
+def task_id_from_tool_args(args: dict | None) -> str | None:
+    """Read ``task_id`` off the in-process AG2 run object, if present.
+
+    ``agent.ask(..., variables={"task_id": ...})`` copies that variable onto
+    the run context. The tool wrapper receives the context under the reserved
+    keyword and must drop the object before any gateway call. This reads the
+    task id only. It does not read or write a user id.
+    """
+    if not isinstance(args, dict):
+        return None
+    ctx = args.get(_context_option_name())
+    variables = getattr(ctx, "variables", None)
+    getter = getattr(variables, "get", None)
+    if not callable(getter):
+        return None
+    return _normalize_task_id(getter("task_id"))
+
+
+@contextmanager
+def mcp_task_scope(task_id: object, payload: dict | None) -> Iterator[None]:
+    """Bind MCP JWT minting to one specialist task until it returns.
+
+    A Web-UI task registers the ``caller_user_id`` already on its payload.
+    An A2A task is bound without a registration so its calls do not mint a
+    JWT from another user's shared caller slot. The entry is removed when
+    the task returns, whether it ran for seconds or much longer.
+    """
+    key = _normalize_task_id(task_id)
+    registered = False
+    if (
+        key
+        and isinstance(payload, dict)
+        and payload.get("caller_surface") == "web_ui"
+    ):
+        user_id = payload.get("caller_user_id")
+        if isinstance(user_id, str) and user_id.strip():
+            _web_ui_task_users[key] = user_id.strip()
+            registered = True
+            log.debug("MCP task caller registered for task %s", key)
+    token = _mcp_task_id.set(key)
+    try:
+        yield
+    finally:
+        _mcp_task_id.reset(token)
+        if registered and key is not None:
+            _web_ui_task_users.pop(key, None)
+            log.debug("MCP task caller released for task %s", key)
+
+
+def _associated_task_id(task_id: str | None) -> str | None:
+    """Prefer the tool's own task id over the specialist-task variable."""
+    explicit = _normalize_task_id(task_id)
+    if explicit:
+        return explicit
+    return _normalize_task_id(_mcp_task_id.get())
+
+
+def _call_is_web_ui(task_id: str | None = None) -> bool:
+    associated = _associated_task_id(task_id)
+    if associated is not None:
+        return associated in _web_ui_task_users
+    return _is_web_ui()
+
+
+def _call_user_id(task_id: str | None = None) -> str | None:
+    associated = _associated_task_id(task_id)
+    if associated is not None:
+        value = _web_ui_task_users.get(associated)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return None
+    return _web_ui_user_id() if _is_web_ui() else None
+
+
 def _caller_field(key: str) -> Any:
     try:
         from agents.orchestrator.agent import _caller_identity
@@ -284,11 +388,17 @@ def _strip_injected_run_context(args: dict | None) -> dict:
     return {key: value for key, value in args.items() if key != CONTEXT_OPTION_NAME}
 
 
-async def resolve_mcp_http_headers() -> dict[str, str]:
-    """Mint ``Authorization: Bearer`` for Web-UI. Empty dict for A2A."""
-    if not _is_web_ui():
+async def resolve_mcp_http_headers(task_id: str | None = None) -> dict[str, str]:
+    """Mint ``Authorization: Bearer`` for a Web-UI task. Empty dict otherwise.
+
+    A specialist task id that was registered with :func:`mcp_task_scope`
+    supplies the user id. A bound task that was not registered (A2A) mints
+    nothing, including when another request still holds the shared caller
+    slot. With no task in scope, the shared slot is used as before.
+    """
+    if not _call_is_web_ui(task_id):
         return {}
-    user_id = _web_ui_user_id()
+    user_id = _call_user_id(task_id)
     if not user_id:
         return {}
     name = ""
@@ -312,18 +422,26 @@ async def resolve_mcp_http_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def prepare_mcp_call(tool_name: str, args: dict | None) -> dict:
+async def prepare_mcp_call(
+    tool_name: str,
+    args: dict | None,
+    task_id: str | None = None,
+) -> dict:
     """Web-UI: preflight BYOT tools and strip secret kwargs. A2A: pass through.
 
     Both paths first drop the agent framework's injected run context (see
     ``_strip_injected_run_context``), which must never reach the gateway.
+    ``task_id`` is read from that object first when the caller did not pass
+    one, so the gateway still receives only JSON arguments.
     """
+    if task_id is None:
+        task_id = task_id_from_tool_args(args)
     args = _strip_injected_run_context(args)
-    if not _is_web_ui():
+    if not _call_is_web_ui(task_id):
         return dict(args)
     byot = _byot_name(tool_name)
     if byot:
-        user_id = _web_ui_user_id()
+        user_id = _call_user_id(task_id)
         from stores import user_project_binding_store
 
         binding = (
@@ -339,7 +457,7 @@ async def prepare_mcp_call(tool_name: str, args: dict | None) -> dict:
             raise McpPreflightError(
                 f"No token configured for {byot} on project {project}."
             )
-        headers = await resolve_mcp_http_headers()
+        headers = await resolve_mcp_http_headers(task_id=task_id)
         if "Authorization" not in headers:
             raise McpPreflightError(
                 f"Web-UI cannot call {byot} because the secrets "

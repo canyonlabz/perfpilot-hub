@@ -179,10 +179,15 @@ async def _call_gateway_tool(
     from fastmcp import Client
     from fastmcp.client.transports import StreamableHttpTransport
 
-    from services.mcp_client import prepare_mcp_call, resolve_mcp_http_headers
+    from services.mcp_client import (
+        prepare_mcp_call,
+        resolve_mcp_http_headers,
+        task_id_from_tool_args,
+    )
 
-    dispatch_args = await prepare_mcp_call(tool_name, kwargs)
-    headers = await resolve_mcp_http_headers()
+    task_id = task_id_from_tool_args(kwargs)
+    dispatch_args = await prepare_mcp_call(tool_name, kwargs, task_id=task_id)
+    headers = await resolve_mcp_http_headers(task_id=task_id)
     if headers:
         transport = StreamableHttpTransport(url=gateway_url, headers=headers)
         async with Client(transport) as c:
@@ -296,9 +301,10 @@ def _make_stateful_tool_wrapper(
                 },
             })
         try:
-            from services.mcp_client import prepare_mcp_call
+            from services.mcp_client import prepare_mcp_call, task_id_from_tool_args
 
-            dispatch_args = await prepare_mcp_call(tool_name, kwargs)
+            task_id = task_id_from_tool_args(kwargs)
+            dispatch_args = await prepare_mcp_call(tool_name, kwargs, task_id=task_id)
             result = await client.call_tool(tool_name, dispatch_args)
             return _extract_and_normalize(result)
         except Exception as e:

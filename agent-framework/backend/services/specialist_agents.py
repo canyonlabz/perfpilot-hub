@@ -463,8 +463,13 @@ async def _run_execution_agent(task: task_store.AgentTask, common: dict) -> dict
         # ``callable(fn)`` narrows ``fn`` to ``(...) -> object``, so the call
         # result would be typed ``object`` (not awaitable). Tool functions are
         # async coroutines, so hold the result as ``Any`` to keep it awaitable.
-        coro: Any = fn(**args)
-        tool_result = await coro
+        # The scope keeps this task's user id available to in-process MCP
+        # clients for the whole call, including a long BlazeMeter wait.
+        from services.mcp_client import mcp_task_scope
+
+        with mcp_task_scope(task.task_id, payload):
+            coro: Any = fn(**args)
+            tool_result = await coro
     except TypeError as exc:
         # `fn(**args)` raised TypeError -- argument mismatch. Surface as a
         # structured error rather than re-raising; the tool itself never
@@ -1078,6 +1083,12 @@ async def _run_mcp_specialist_agent(
 
     # ---- Run one native agent turn ------------------------------------
     restored_web_ui, web_ui_snapshot = _restore_web_ui_caller(task, payload)
+    from services.mcp_client import mcp_task_scope
+
+    # Holds this task's user id until the turn returns. Entered by hand so
+    # the existing try/finally stays at one indent. Released in that finally.
+    task_scope = mcp_task_scope(task.task_id, payload)
+    task_scope.__enter__()
     try:
         reply_text, raw_reply, tool_rounds, exit_reason, ctx_metrics = (
             await _run_native_agent(
@@ -1095,6 +1106,7 @@ async def _run_mcp_specialist_agent(
         log.exception("%s agent invocation failed for task %s", agent_name, task.task_id)
         raise RuntimeError(f"{agent_name} agent invocation failed: {exc}") from exc
     finally:
+        task_scope.__exit__(None, None, None)
         if restored_web_ui:
             _restore_caller_snapshot(web_ui_snapshot)
         if stateful_client_ctx is not None:
