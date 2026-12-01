@@ -247,25 +247,6 @@ def task_id_from_tool_args(args: dict | None) -> str | None:
     return _normalize_task_id(getter("task_id"))
 
 
-def _caller_field(key: str) -> Any:
-    try:
-        from agents.orchestrator.agent import _caller_identity
-    except Exception:
-        return None
-    return _caller_identity.get(key)
-
-
-def _is_web_ui() -> bool:
-    return _caller_field("surface") == "web_ui"
-
-
-def _web_ui_user_id() -> str | None:
-    value = _caller_field("user_id")
-    if isinstance(value, str) and value.strip():
-        return value.strip()
-    return None
-
-
 def _byot_name(tool_name: str) -> str | None:
     from services.settings_catalog import INTEGRATION_COMPONENTS
 

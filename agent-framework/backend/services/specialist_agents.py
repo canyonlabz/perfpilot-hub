@@ -33,7 +33,10 @@ def _restore_web_ui_caller(
     task: task_store.AgentTask,
     payload: dict,
 ) -> tuple[bool, dict | None]:
-    """Re-apply Web-UI surface for JWT minting during specialist MCP calls.
+    """Restore non-mint request fields for a specialist after the SSE stream.
+
+    The MCP token is minted from the task's session row, not from this
+    dict. The dict still carries test run, thread, and session for the turn.
 
     Uses **snapshot-restore semantics** so overlapping child contexts
     (e.g. inline-drain starting a specialist task while the orchestrator

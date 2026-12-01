@@ -51,10 +51,9 @@ def test_strip_injected_run_context_is_noop_without_reserved_key():
     assert mcp_client._strip_injected_run_context(args) == args
 
 
-async def test_prepare_mcp_call_a2a_strips_injected_context(monkeypatch):
-    # A2A surface (default): prepare_mcp_call passes args through, minus the
-    # injected run context, so a non-serializable stream never reaches dispatch.
-    monkeypatch.setattr(mcp_client, "_is_web_ui", lambda: False)
+async def test_prepare_mcp_call_a2a_strips_injected_context():
+    # No task id, so this is not a Web-UI session. Args pass through after
+    # the injected run context is removed, and the call does not mint.
     key = _ctx_key()
 
     out = await mcp_client.prepare_mcp_call(

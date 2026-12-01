@@ -742,9 +742,9 @@ async def delegate_to_specialist(
     _stamp_resolved_project_context(body)
 
     # Web-UI: stamp surface + user on the child payload and forward the
-    # names-only secrets briefing. AG-UI clears module-level caller
-    # identity when the orchestrator SSE stream ends; specialists must
-    # restore surface from this payload so JWT minting still works.
+    # names-only secrets briefing. The MCP token is minted from the
+    # task's session row, not from this dict. The dict still carries
+    # test run, project context, and known test-run ids for the turn.
     # A2A never sets surface=web_ui.
     if _caller_identity.get("surface") == "web_ui":
         body.setdefault("caller_surface", "web_ui")
