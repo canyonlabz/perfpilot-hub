@@ -42,7 +42,9 @@ this module can be imported in environments without FastMCP installed
 
 import logging
 import os
+import threading
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 from uuid import UUID
 
@@ -395,17 +397,85 @@ async def _task_caller(task_id: str | None) -> _TaskCaller:
     return _TaskCaller(True, owner.strip())
 
 
+# Re-mint when the one-hour JWT is inside this window of its exp. A shorter
+# TTL keeps the window to a tenth of that TTL so a call does not refresh
+# on every use.
+_TOKEN_REFRESH_WINDOW = timedelta(seconds=60)
+# No session-teardown signal exists. Drop a cached token that has not been
+# used for this long. The next call mints again. A long tool call does not
+# need the cache while it is in flight; the next call after a quiet gap
+# longer than this re-mints.
+_TOKEN_IDLE_TIMEOUT = timedelta(hours=4)
+
+_token_cache: dict[str, "_CachedMint"] = {}
+_token_cache_lock = threading.Lock()
+
+
+@dataclass
+class _CachedMint:
+    """One user's minted Web-UI token. The token value is never logged."""
+
+    token: str
+    expires_at: datetime
+    last_used: datetime
+
+
+def _refresh_window(ttl_seconds: int) -> timedelta:
+    seconds = min(int(_TOKEN_REFRESH_WINDOW.total_seconds()), max(1, ttl_seconds // 10))
+    return timedelta(seconds=seconds)
+
+
+def _drop_idle_locked(now: datetime) -> None:
+    """Remove unused entries. Caller holds ``_token_cache_lock``."""
+    stale = [
+        key
+        for key, entry in _token_cache.items()
+        if now - entry.last_used >= _TOKEN_IDLE_TIMEOUT
+    ]
+    for key in stale:
+        _token_cache.pop(key, None)
+
+
+def _cached_token(user_id: str, now: datetime) -> str | None:
+    """Return a cached token that is still inside its refresh window."""
+    from services.mcp_context_jwt import MCP_JWT_TTL_SECONDS
+
+    window = _refresh_window(MCP_JWT_TTL_SECONDS)
+    with _token_cache_lock:
+        _drop_idle_locked(now)
+        entry = _token_cache.get(user_id)
+        if entry is None or now >= entry.expires_at - window:
+            return None
+        entry.last_used = now
+        return entry.token
+
+
+def _store_token(user_id: str, token: str, expires_at: datetime, now: datetime) -> None:
+    with _token_cache_lock:
+        _token_cache[user_id] = _CachedMint(
+            token=token,
+            expires_at=expires_at,
+            last_used=now,
+        )
+        _drop_idle_locked(now)
+
+
 async def resolve_mcp_http_headers(task_id: str | None = None) -> dict[str, str]:
     """Mint ``Authorization: Bearer`` for a Web-UI task. Empty dict otherwise.
 
     The user is the session owner of ``task_id`` (``auth.owner_of_task``).
-    A2A sessions and calls with no task id mint nothing, so they keep using
-    environment credentials.
+    A minted token is reused for that user until it nears expiry or sits
+    unused past the idle timeout. A2A sessions and calls with no task id
+    mint nothing, so they keep using environment credentials.
     """
     caller = await _task_caller(task_id)
     if not caller.web_ui or not caller.user_id:
         return {}
     user_id = caller.user_id
+    now = datetime.now(timezone.utc)
+    cached = _cached_token(user_id, now)
+    if cached is not None:
+        return {"Authorization": f"Bearer {cached}"}
     name = ""
     email = ""
     try:
@@ -422,15 +492,27 @@ async def resolve_mcp_http_headers(task_id: str | None = None) -> dict[str, str]
             exception_type=type(exc).__name__,
         )
     try:
-        from services.mcp_context_jwt import mint_mcp_context_jwt
+        from services.mcp_context_jwt import MCP_JWT_TTL_SECONDS, mint_mcp_context_jwt
 
-        token = mint_mcp_context_jwt(user_id=user_id, name=name, email=email)
+        issued = datetime.now(timezone.utc)
+        token = mint_mcp_context_jwt(
+            user_id=user_id,
+            name=name,
+            email=email,
+            now=issued,
+        )
     except Exception as exc:
         _log_identity(
             "mcp_identity_jwt_not_minted",
             exception_type=type(exc).__name__,
         )
         return {}
+    _store_token(
+        user_id,
+        token,
+        issued + timedelta(seconds=MCP_JWT_TTL_SECONDS),
+        issued,
+    )
     return {"Authorization": f"Bearer {token}"}
 
 
