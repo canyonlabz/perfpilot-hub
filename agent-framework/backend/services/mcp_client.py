@@ -44,8 +44,10 @@ import logging
 import os
 from dataclasses import dataclass
 from typing import Any, Iterable
+from uuid import UUID
 
 log = logging.getLogger(__name__)
+_LOGGER_NAME = "services.mcp_client"
 
 DEFAULT_GATEWAY_URL = "http://localhost:8888/mcp/"
 DEFAULT_PLAYWRIGHT_URL = "http://localhost:8931/mcp"
@@ -317,18 +319,93 @@ def _strip_injected_run_context(args: dict | None) -> dict:
     return {key: value for key, value in args.items() if key != CONTEXT_OPTION_NAME}
 
 
-async def resolve_mcp_http_headers(task_id: str | None = None) -> dict[str, str]:
-    """Mint ``Authorization: Bearer`` for Web-UI. Empty dict otherwise.
+@dataclass(frozen=True)
+class _TaskCaller:
+    """Whether a task's session is Web-UI, and that session's owner.
 
-    ``task_id`` is the id already carried on the AG2 run. Callers keep
-    passing it. This cleanup does not choose the user from that id; the
-    shared caller slot still does, until the session-owner lookup replaces it.
+    ``user_id`` is ``auth.owner_of_task`` when ``web_ui`` is true and the
+    session row has an owner. It is never taken from the process-wide
+    caller slot.
     """
-    if not _is_web_ui():
+
+    web_ui: bool
+    user_id: str | None
+
+
+def _log_identity(
+    body: str,
+    task_id: str | None = None,
+    *,
+    level: int = logging.WARNING,
+    exception_type: str | None = None,
+) -> None:
+    """Record an identity event. Attributes carry no user id, token, or PAT."""
+    from utils.logging_config import log_event
+
+    attributes: dict[str, str] = {}
+    if task_id:
+        attributes["mcp.task_id"] = task_id
+    if exception_type:
+        attributes["exception.type"] = exception_type
+    log_event(_LOGGER_NAME, level, body, attributes)
+
+
+async def _task_caller(task_id: str | None) -> _TaskCaller:
+    """Load the task's session and return its Web-UI owner.
+
+    Missing task id, a non-UUID, a missing row, or a session whose
+    ``source`` is not ``web_ui`` mints nothing. A Web-UI session with no
+    owner is logged and also mints nothing.
+    """
+    normalized = _normalize_task_id(task_id)
+    if normalized is None:
+        return _TaskCaller(False, None)
+    try:
+        task_uuid = UUID(normalized)
+    except ValueError:
+        _log_identity("mcp_identity_task_id_not_uuid")
+        return _TaskCaller(False, None)
+
+    try:
+        from stores import session_store, task_store
+        from utils.auth import owner_of_task
+
+        task = await task_store.get_task(task_uuid)
+        if task is None:
+            _log_identity("mcp_identity_task_not_found", normalized)
+            return _TaskCaller(False, None)
+        session = await session_store.get_session(task.session_id)
+        if session is None:
+            _log_identity("mcp_identity_session_not_found", normalized)
+            return _TaskCaller(False, None)
+        if session.source != "web_ui":
+            return _TaskCaller(False, None)
+        owner = await owner_of_task(task_uuid)
+    except Exception as exc:
+        _log_identity(
+            "mcp_identity_lookup_failed",
+            normalized,
+            exception_type=type(exc).__name__,
+        )
+        return _TaskCaller(False, None)
+
+    if not isinstance(owner, str) or not owner.strip():
+        _log_identity("mcp_identity_web_ui_owner_missing", normalized)
+        return _TaskCaller(True, None)
+    return _TaskCaller(True, owner.strip())
+
+
+async def resolve_mcp_http_headers(task_id: str | None = None) -> dict[str, str]:
+    """Mint ``Authorization: Bearer`` for a Web-UI task. Empty dict otherwise.
+
+    The user is the session owner of ``task_id`` (``auth.owner_of_task``).
+    A2A sessions and calls with no task id mint nothing, so they keep using
+    environment credentials.
+    """
+    caller = await _task_caller(task_id)
+    if not caller.web_ui or not caller.user_id:
         return {}
-    user_id = _web_ui_user_id()
-    if not user_id:
-        return {}
+    user_id = caller.user_id
     name = ""
     email = ""
     try:
@@ -338,14 +415,21 @@ async def resolve_mcp_http_headers(task_id: str | None = None) -> dict[str, str]
         if profile is not None:
             name = profile.display_name or ""
             email = profile.email or ""
-    except Exception:
-        log.debug("JWT profile lookup skipped", exc_info=True)
+    except Exception as exc:
+        _log_identity(
+            "mcp_identity_profile_lookup_skipped",
+            level=logging.DEBUG,
+            exception_type=type(exc).__name__,
+        )
     try:
         from services.mcp_context_jwt import mint_mcp_context_jwt
 
         token = mint_mcp_context_jwt(user_id=user_id, name=name, email=email)
     except Exception as exc:
-        log.info("JWT not minted (%s)", type(exc).__name__)
+        _log_identity(
+            "mcp_identity_jwt_not_minted",
+            exception_type=type(exc).__name__,
+        )
         return {}
     return {"Authorization": f"Bearer {token}"}
 
@@ -360,23 +444,25 @@ async def prepare_mcp_call(
     Both paths first drop the agent framework's injected run context (see
     ``_strip_injected_run_context``), which must never reach the gateway.
     ``task_id`` is read from that object first when the caller did not pass
-    one, so the gateway still receives only JSON arguments.
+    one, so the gateway still receives only JSON arguments. Web-UI preflight
+    uses that task's session owner. Any other session passes args through.
     """
     if task_id is None:
         task_id = task_id_from_tool_args(args)
     args = _strip_injected_run_context(args)
-    if not _is_web_ui():
+    caller = await _task_caller(task_id)
+    if not caller.web_ui:
         return dict(args)
     byot = _byot_name(tool_name)
     if byot:
-        user_id = _web_ui_user_id()
+        user_id = caller.user_id
+        if not user_id:
+            raise McpPreflightError(
+                f"Web-UI cannot call {byot} because the task session has no owner."
+            )
         from stores import user_project_binding_store
 
-        binding = (
-            await user_project_binding_store.get_active_binding(user_id)
-            if user_id
-            else None
-        )
+        binding = await user_project_binding_store.get_active_binding(user_id)
         token_name = (
             getattr(binding, f"{byot}_token_name", None) if binding else None
         )
@@ -492,7 +578,9 @@ class MCPClient:
         from fastmcp import Client
         from fastmcp.client.transports import StreamableHttpTransport
 
-        headers = await resolve_mcp_http_headers()
+        # Connect has no task. A tool call passes the run's task id and
+        # mints from that task's session row.
+        headers = await resolve_mcp_http_headers(task_id=None)
         if headers:
             self._transport = StreamableHttpTransport(
                 url=self._config.gateway_url,
