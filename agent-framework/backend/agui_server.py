@@ -569,6 +569,16 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                     bool(webui_resolve.system_hint),
                 )
 
+            # A prior turn can leave a tool-call arguments string that is
+            # one JSON value plus extra text. AG2 parses that string with
+            # json.loads when it rebuilds the next model request, and an
+            # uncaught decode error ends the run before the model is called.
+            from services.helpers.replayed_tool_arguments import (
+                repair_replayed_tool_arguments,
+            )
+
+            repair_replayed_tool_arguments(combined_messages)
+
             modified = incoming.model_copy(update={"messages": combined_messages})
 
             from agents.orchestrator.agent import build_orchestrator

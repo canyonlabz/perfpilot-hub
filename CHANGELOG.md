@@ -15,6 +15,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during November
 - [🤖 8. AG2 1.3.2 and AG-UI 1.0](#8-ag2-132-and-ag-ui-10)
 - [🔑 9. LLM provider config hygiene](#9-llm-provider-config-hygiene)
 - [🐛 10. AG2 1.3.2 tool run-context leak into MCP calls](#10-ag2-132-tool-run-context-leak-into-mcp-calls)
+- [🐛 11. AG-UI history replay of concatenated tool arguments](#11-ag-ui-history-replay-of-concatenated-tool-arguments)
 - [✨ 6. Files created](#6-files-created)
 - [🔧 7. Files modified](#7-files-modified)
 - [📚 Previous Changelogs](#previous-changelogs)
@@ -360,6 +361,25 @@ the FastMCP gateway, where request serialization failed with
   MCP wire, which carries only JSON arguments matching the tool input schema.
 - Provider-agnostic (not Anthropic-specific) and affects any agent that
   registers gateway MCP tools. Covered by a new hermetic regression test.
+
+---
+
+## 🐛 11. AG-UI history replay of concatenated tool arguments
+
+**Branch:** `upgrade/ag2-1.3.2-agui-1.0.0`
+
+A later Web-UI turn could die before the model was called when a prior
+assistant tool call's arguments string was one JSON value followed by
+more text. AG2 parses that string with `json.loads` while rebuilding the
+next request, and `Extra data` became a `RUN_ERROR`. The observed shape
+is an empty object concatenated with the real argument object.
+
+- **Fix:** `services/helpers/replayed_tool_arguments.py` rewrites those
+  strings on the CopilotKit request before dispatch. A valid JSON object
+  is left unchanged. An empty object followed by a real object keeps the
+  real object. Anything that still does not parse as one object becomes
+  `{}` so the turn can continue. The log records the tool name and the
+  repair reason, not the argument text.
 
 ---
 
