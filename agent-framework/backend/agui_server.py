@@ -633,6 +633,20 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
 
                 observer = _copilotkit_delegation_observer(_drain_inline)
 
+                # Durable native event history: a per-turn observer records
+                # this dispatch's non-transient AG2 events to
+                # agent_stream_events, keyed by the CopilotKit thread id. It
+                # buffers nothing itself and writes only after the turn (see
+                # its flush below). None when there is no thread id.
+                from agui.event_history import build_copilotkit_event_observer
+
+                event_observer = build_copilotkit_event_observer(thread_id)
+                dispatch_observers = (
+                    (observer,)
+                    if event_observer is None
+                    else (observer, event_observer)
+                )
+
                 # dispatch reads incoming.messages as the transcript: system
                 # rows become prompt strings, earlier turns become history,
                 # and the trailing user messages are the current ask.
@@ -643,7 +657,7 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                     async for chunk in stream.dispatch(
                         modified,
                         accept=request.headers.get("accept"),
-                        observers=(observer,),
+                        observers=dispatch_observers,
                     ):
                         if isinstance(chunk, bytes):
                             chunk = chunk.decode("utf-8", errors="ignore")
@@ -681,6 +695,18 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                                 thread_id,
                             )
                 finally:
+                    # Flush durable event history before closing the stream,
+                    # while its retained history is still readable. flush()
+                    # logs/swallows its own errors; guard anyway so a surprise
+                    # never skips stream/agent cleanup below.
+                    if event_observer is not None:
+                        try:
+                            await event_observer.flush()
+                        except Exception:
+                            log.warning(
+                                "/copilotkit: event-history flush failed",
+                                exc_info=True,
+                            )
                     try:
                         await stream.aclose()
                     except Exception:

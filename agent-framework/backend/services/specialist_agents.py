@@ -19,7 +19,7 @@ import json
 import logging
 import re
 from collections import defaultdict
-from typing import Any, Optional
+from typing import Any, Awaitable, Optional, cast
 
 from services.subscriptions import TaskEvent, broadcast as _broadcast
 from stores import task_store
@@ -809,6 +809,22 @@ async def _run_native_agent(
         ask_kwargs["observers"] = extra_observers
 
     reply = await agent.ask(user_prompt, **ask_kwargs)
+
+    # Durable native event history: the turn is complete, so any observer
+    # that exposes an async flush() now appends the stream's retained
+    # non-transient events (writing inside the AG2 pipeline is unsafe).
+    # flush() logs/swallows its own errors; guard anyway so an unexpected
+    # raise cannot break the agent turn.
+    for _event_obs in extra_observers:
+        _flush = getattr(_event_obs, "flush", None)
+        if callable(_flush):
+            try:
+                await cast(Awaitable[Any], _flush())
+            except Exception:
+                log.warning(
+                    "native-agent event-history flush failed", exc_info=True
+                )
+
     history = reply.context.stream.history
     events = list(await history.get_events())
     body = reply.body
@@ -1081,6 +1097,16 @@ async def _run_mcp_specialist_agent(
 
     # ---- Run one native agent turn ------------------------------------
     restored_web_ui, web_ui_snapshot = _restore_web_ui_caller(task, payload)
+    # Durable native event history: a per-turn observer records this
+    # specialist turn's non-transient AG2 events to agent_stream_events,
+    # keyed by the task's thread id (the CopilotKit thread id for a Web-UI
+    # delegation, or the A2A context id), which the parent already set.
+    # None when the task carries no thread id. `_run_native_agent` flushes
+    # it after `agent.ask`.
+    from stores.db_event_storage import build_persistence_observer
+
+    event_observer = build_persistence_observer(task.thread_id)
+    extra_observers = (event_observer,) if event_observer is not None else ()
     try:
         reply_text, raw_reply, tool_rounds, exit_reason, ctx_metrics = (
             await _run_native_agent(
@@ -1092,6 +1118,7 @@ async def _run_mcp_specialist_agent(
                 agent_name=agent_name,
                 max_tool_rounds=harness_settings.max_tool_rounds,
                 context_budget=context_budget,
+                extra_observers=extra_observers,
             )
         )
     except Exception as exc:

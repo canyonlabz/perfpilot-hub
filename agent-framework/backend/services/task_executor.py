@@ -762,6 +762,16 @@ async def _invoke_orchestrator(
         proxy_sse_enabled=proxy_sse_enabled,
         drain_pending_executions=drain_pending_executions,
     )
+    # Durable native event history: a per-turn observer records this
+    # orchestrator turn's non-transient AG2 events to agent_stream_events,
+    # keyed by the A2A context id derived from the payload. None for a
+    # stateless request. `_run_native_agent` flushes it after `agent.ask`.
+    from a2a.server.utils.event_history import build_a2a_event_observer
+
+    event_observer = build_a2a_event_observer(payload)
+    extra_observers = (
+        (observer,) if event_observer is None else (observer, event_observer)
+    )
     user_prompt, prior_prompt = _orchestrator_turn_inputs(messages)
 
     try:
@@ -771,7 +781,7 @@ async def _invoke_orchestrator(
                 user_prompt=user_prompt,
                 secrets_hint=None,
                 extra_prompt=prior_prompt,
-                extra_observers=(observer,),
+                extra_observers=extra_observers,
                 task_id=task_id,
                 common=common,
                 agent_name=ORCHESTRATOR_AGENT_NAME,

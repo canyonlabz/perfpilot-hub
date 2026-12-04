@@ -161,3 +161,90 @@ async def test_drop_history_delegates_with_key(fake_store) -> None:
     storage = db_event_storage.DbEventStorage("k")
     await storage.drop_history()
     assert fake_store.dropped == ["k"]
+
+
+# =============================================================================
+# Persistence observer: capture ctx in process, append retained history on flush
+# =============================================================================
+
+
+class _FakeHistory:
+    def __init__(self, events: list) -> None:
+        self._events = events
+
+    async def get_events(self):
+        return self._events
+
+
+class _FakeStream:
+    def __init__(self, events: list) -> None:
+        self.history = _FakeHistory(events)
+
+
+class _FakeRunCtx:
+    """Stands in for the AG2 run Context the observer receives in process."""
+
+    def __init__(self, events: list) -> None:
+        self.stream = _FakeStream(events)
+
+
+class _FakeTransient:
+    """A non-AG2 object whose type is marked transient, so flush skips it
+    before any serialization is attempted."""
+
+    __transient__ = True
+
+
+def test_build_persistence_observer_returns_none_for_empty_key() -> None:
+    assert db_event_storage.build_persistence_observer(None) is None
+    assert db_event_storage.build_persistence_observer("") is None
+
+
+async def test_observer_flush_appends_nontransient_and_skips_transient(
+    fake_store,
+) -> None:
+    obs = db_event_storage.build_persistence_observer("conv-k")
+    assert obs is not None
+
+    events = [
+        ToolResultEvent(name="a", call_id="1", content="x"),
+        _FakeTransient(),  # skipped before serialization
+        ModelResponse(text="hi"),
+    ]
+    await obs.process([], _FakeRunCtx(events))
+    await obs.flush()
+
+    assert [s.thread_id for s in fake_store.saved] == ["conv-k", "conv-k"]
+    assert [s.event_type for s in fake_store.saved] == [
+        "ToolResultEvent",
+        "ModelResponse",
+    ]
+
+
+async def test_observer_flush_is_idempotent(fake_store) -> None:
+    obs = db_event_storage.build_persistence_observer("k")
+    await obs.process([], _FakeRunCtx([ModelResponse(text="hi")]))
+    await obs.flush()
+    await obs.flush()  # second flush must not re-append
+    assert len(fake_store.saved) == 1
+
+
+async def test_observer_flush_without_ctx_writes_nothing(fake_store) -> None:
+    obs = db_event_storage.build_persistence_observer("k")
+    await obs.flush()  # process was never called; no run ctx captured
+    assert fake_store.saved == []
+
+
+async def test_web_ui_and_a2a_keys_do_not_share_rows(fake_store) -> None:
+    web = db_event_storage.build_persistence_observer("webui-thread")
+    a2a = db_event_storage.build_persistence_observer("a2a-context")
+    await web.process([], _FakeRunCtx([ModelResponse(text="w")]))
+    await a2a.process([], _FakeRunCtx([ModelResponse(text="a")]))
+    await web.flush()
+    await a2a.flush()
+
+    web_rows = [s for s in fake_store.saved if s.thread_id == "webui-thread"]
+    a2a_rows = [s for s in fake_store.saved if s.thread_id == "a2a-context"]
+    assert len(web_rows) == 1
+    assert len(a2a_rows) == 1
+    assert {s.thread_id for s in fake_store.saved} == {"webui-thread", "a2a-context"}

@@ -27,11 +27,11 @@ indexing), consistent with the rest of the stores package.
 from __future__ import annotations
 
 import logging
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 
 from . import stream_event_store
 
-log = logging.getLogger(__name__)
+_LOGGER_NAME = "stores.db_event_storage"
 
 # JSON body keys. The AG2 serializer does not emit a qualified class name for
 # a top-level event, so it is stored explicitly alongside the field payload
@@ -105,3 +105,80 @@ class DbEventStorage:
 
     async def drop_history(self, stream_id: Any = None) -> None:
         await stream_event_store.drop_history(self._key)
+
+
+def _log_persist_failure(detail: str, exc: Exception) -> None:
+    """Record a persistence failure via the OTEL-shaped logger, no payload."""
+    from utils.logging_config import log_event
+
+    log_event(
+        _LOGGER_NAME,
+        logging.WARNING,
+        "stream_event_persist_failed",
+        {"event.type": detail, "error.type": type(exc).__name__},
+    )
+
+
+def build_persistence_observer(conversation_key: Optional[str]) -> Optional[Any]:
+    """Return a fresh AG2 observer that appends a turn's events after it runs.
+
+    The observer records non-transient events for one turn to
+    `agent_stream_events` under `conversation_key` (the CopilotKit thread id
+    for the Web UI, or the A2A context id for A2A). Returns ``None`` when no
+    key is supplied — a stateless request keys no rows.
+
+    Each call returns a NEW observer; AG2 binds one observer to one run, so an
+    instance is never shared across turns. The observer does not write to the
+    database from ``process`` — writing through the shared pool inside the AG2
+    dispatch pipeline corrupts pooled-connection state across AG2's internal
+    task boundaries. Instead, ``process`` only captures the run context, and
+    ``flush()`` — awaited by the caller after the turn — reads the stream's
+    own retained (already non-transient) events and appends them in order
+    through the key-bound storage. ``flush()`` runs once, filters transient
+    events defensively, logs and swallows errors, and never raises.
+    """
+    if not conversation_key:
+        return None
+
+    from ag2.events import BaseEvent
+    from ag2.observers import BaseObserver
+    from ag2.watch import EventWatch
+
+    storage = DbEventStorage(conversation_key)
+
+    class _EventPersistenceObserver(BaseObserver):
+        def __init__(self) -> None:
+            super().__init__(
+                "durable-event-history",
+                watch=EventWatch(BaseEvent),
+            )
+            self._run_ctx: Any = None
+            self._flushed = False
+
+        async def process(self, events: Any, ctx: Any) -> None:
+            # Capture the run context only. Persistence happens in flush()
+            # after the turn (see build_persistence_observer docstring).
+            self._run_ctx = ctx
+            return None
+
+        async def flush(self) -> None:
+            if self._flushed:
+                return
+            self._flushed = True
+            ctx = self._run_ctx
+            if ctx is None:
+                return
+            try:
+                events = list(await ctx.stream.history.get_events())
+            except Exception as exc:  # pragma: no cover - defensive
+                _log_persist_failure("history_read", exc)
+                return
+            for event in events:
+                if getattr(type(event), "__transient__", False):
+                    continue
+                try:
+                    await storage.save_event(event)
+                except Exception as exc:
+                    _log_persist_failure(type(event).__name__, exc)
+
+    return _EventPersistenceObserver()

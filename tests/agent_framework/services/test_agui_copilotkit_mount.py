@@ -146,8 +146,14 @@ async def test_copilotkit_request_builds_and_closes_one_orchestrator(
     assert stream.agent is agent
     assert stream.closed is True
     assert closed == [agent]
-    assert stream.kwargs["observers"]
-    assert len(stream.kwargs["observers"]) == 1
+    # Two observers now: the delegation drain and the durable event-history
+    # persistence observer (threadId "thread-1" is present, so the latter is
+    # created and passed alongside, not in place of, the drain observer).
+    observers = stream.kwargs["observers"]
+    assert len(observers) == 2
+    observer_names = {getattr(o, "name", None) for o in observers}
+    assert "orchestrator-delegation-drain" in observer_names
+    assert "durable-event-history" in observer_names
     roles = [message.role for message in stream.incoming.messages]
     assert "user" in roles
     assert any(getattr(message, "content", None) == "hello" for message in stream.incoming.messages)
