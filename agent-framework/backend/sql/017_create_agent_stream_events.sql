@@ -11,11 +11,17 @@
 -- AG2 event, including tool-call batches, usage, and event ids.
 -- agent_stream_events keeps those events intact.
 --
--- The Storage methods map onto this table as follows. Their parameters are
--- named stream_id; the column they key is thread_id.
+-- The ag2.history.Storage methods map onto this table as follows. The
+-- protocol names the key stream_id; the column it maps to is thread_id.
+-- IMPORTANT: thread_id is the caller-supplied CONVERSATION key, not the AG2
+-- stream id. An ag2 MemoryStream mints an ephemeral per-run UUID for
+-- stream.id, which is not stable across turns, so it must not be used as the
+-- row key. The writer (a persistence observer on each ask site) receives the
+-- conversation key explicitly: the CopilotKit thread id for the Web UI, the
+-- A2A context id for A2A.
 --
 --   save_event(event, context)      -> INSERT one row:
---                                        thread_id  = context.stream.id
+--                                        thread_id  = caller conversation key
 --                                        event_type = type(event).__name__
 --                                        event      = JSON serialization
 --   get_history(stream_id)          -> SELECT event WHERE thread_id = $1
