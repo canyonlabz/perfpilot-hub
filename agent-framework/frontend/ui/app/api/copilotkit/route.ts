@@ -14,16 +14,13 @@ function extractToken(raw: string): string | undefined {
 
 const DEBUG = process.env.NODE_ENV !== "production";
 
-// Single handler for every method and subpath under /api/copilotkit.
-//
-// The CopilotKit runtime endpoint is a single route mounted at the base path:
-// it serves the chat GraphQL POST at /api/copilotkit and also answers a
-// runtime-availability probe at GET /api/copilotkit/info. A fixed route that
-// only matched the exact base path (and only exported POST) left that info
-// probe unmatched, so it fell through to the backend rewrite and returned 404.
-// The optional catch-all route ([[...slug]]) still matches the base path for
-// the chat POST and now also matches /info, forwarding both to this handler.
-async function handle(req: NextRequest) {
+// Single CopilotKit runtime route. The App Router matches one `route.ts` per
+// URL path and exposes HTTP methods as named exports, so the handler lives
+// inline here and is exported as POST (the chat path is the only method this
+// endpoint serves). It is a static route, so it is matched ahead of the
+// `/api/:path*` rewrite in next.config.js and resolves locally instead of
+// being forwarded to the backend.
+export const POST = async (req: NextRequest) => {
   const cookie = req.headers.get("cookie") || "";
   const token = extractToken(cookie);
 
@@ -54,7 +51,4 @@ async function handle(req: NextRequest) {
     endpoint: "/api/copilotkit",
   });
   return handleRequest(req);
-}
-
-export const GET = handle;
-export const POST = handle;
+};
