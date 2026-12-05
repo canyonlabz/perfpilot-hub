@@ -1,5 +1,4 @@
 #:sdk Aspire.AppHost.Sdk@13.6.0
-#:package Aspire.Hosting.JavaScript@13.6.0
 #:property AspireUseCliBundle=true
 #:property UserSecretsId=perfpilot-aspire-apphost
 
@@ -284,17 +283,21 @@ var aguiServer = builder.AddDockerfile("perfpilot-agui", repoRoot, "docker/agent
     .WaitFor(a2aServer);
 
 // =============================================================================
-// Frontend — CopilotKit / React / Next.js (host-side npm run dev)
-// Reaches the agent backends via localhost since Aspire publishes 8101/8102
-// to the host.
+// Frontend — CopilotKit / React / Next.js (containerized, dev-mode image)
+// Built from docker/agent-frontend/Dockerfile, which runs `npm run dev` and
+// listens on 8080. As a container it reaches the agent backends by their
+// resource DNS names, not localhost; Aspire assigns the external port.
 // =============================================================================
 
-var frontend = builder.AddJavaScriptApp("perfpilot-ui", "../agent-framework/frontend/ui", "dev")
-    .WithHttpEndpoint(env: "PORT")
+var frontend = builder.AddDockerfile("perfpilot-ui", repoRoot, "docker/agent-frontend/Dockerfile")
+    .WithImageTag("latest")
+    .WithHttpEndpoint(targetPort: 8080, name: "http")
     .WithEnvironment("DEPLOYMENT_MODE", deploymentMode)
-    .WithEnvironment("AGUI_BACKEND_URL", "http://localhost:8102")
-    .WithEnvironment("A2A_BACKEND_URL", "http://localhost:8101")
+    .WithEnvironment("PORT", "8080")
+    .WithEnvironment("AGUI_BACKEND_URL", "http://perfpilot-agui:8102")
+    .WithEnvironment("A2A_BACKEND_URL", "http://perfpilot-a2a:8101")
     .WithExternalHttpEndpoints()
-    .WaitFor(aguiServer);
+    .WaitFor(aguiServer)
+    .WaitFor(a2aServer);
 
 builder.Build().Run();
