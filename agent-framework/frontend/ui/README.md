@@ -181,7 +181,7 @@ Browser (localhost:3000)
 | File | Purpose |
 |------|---------|
 | `app/page.tsx` | Main page — manages `activeThreadId`, wraps chat in `<CopilotKit>` provider |
-| `app/api/copilotkit/route.ts` | CopilotKit Runtime API route — proxies to AG-UI backend with cookie forwarding |
+| `app/api/copilotkit/[[...slug]]/route.ts` | CopilotKit Runtime API route (optional catch-all, `GET` + `POST`) — serves the chat request at the base path and the runtime `/info` availability probe; forwards to the AG-UI backend with cookie forwarding |
 | `components/chat/chat-panel.tsx` | Unified chat panel — DB history + live streaming + react-markdown |
 | `components/sidebar/thread-sidebar.tsx` | Thread list with CRUD operations |
 | `components/layout/header.tsx` | PerfPilot header — Runs / Agents / Tasks + Settings pill + status |
@@ -214,11 +214,11 @@ Browser (localhost:3000)
 
 | Layer | Choice | Version |
 |-------|--------|---------|
-| Runtime | Node.js | 25.x |
+| Runtime | Node.js | 25.2.1+ (`engines`) |
 | Framework | Next.js 15 (App Router) | ^15.0.0 |
-| Chat SDK | @copilotkit/react-core + @copilotkit/react-ui | ^1.60.1 |
-| AG-UI Client | @ag-ui/client | ^0.0.57 |
-| CopilotKit Runtime | @copilotkit/runtime | ^1.60.1 |
+| Chat SDK | @copilotkit/react-core + @copilotkit/react-ui | 1.88.0 (pinned) |
+| AG-UI Client | @ag-ui/client | 1.0.2 (transitive via CopilotKit) |
+| CopilotKit Runtime | @copilotkit/runtime | 1.88.0 (pinned) |
 | Markdown | react-markdown + remark-gfm | ^10.1.0 / ^4.0.1 |
 | Styling | Tailwind CSS 3.4 + shadcn/ui | latest |
 | Language | TypeScript | ^5.6.0 |
@@ -249,7 +249,7 @@ CORS allowlist** must be updated to accept the new origin (see below).
 |---|------|----------------|
 | 1 | `.env` | Set `AGUI_PORT=8082` (or your chosen port) |
 | 2 | `frontend/ui/next.config.js` | Update both `destination` URLs from `http://localhost:8102` to `http://localhost:8082` |
-| 3 | `frontend/ui/app/api/copilotkit/route.ts` | Update the `HttpAgent` URL from `http://localhost:8102/copilotkit/` to `http://localhost:8082/copilotkit/` |
+| 3 | `frontend/ui/app/api/copilotkit/[[...slug]]/route.ts` | Update the `HttpAgent` URL from `http://localhost:8102/copilotkit/` to `http://localhost:8082/copilotkit/` |
 
 ### Backend A2A port (default: 8101)
 

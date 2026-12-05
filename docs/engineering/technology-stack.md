@@ -1,6 +1,7 @@
 # 🧰 PerfPilot Technology Stack
 
-Last updated: November 22, 2026
+Last updated: December 5, 2026 (frontend CopilotKit / AG-UI client versions
+re-verified; backend entries unchanged from the November 22, 2026 baseline)
 
 ## 🎯 Purpose
 
@@ -42,8 +43,8 @@ when changing deployment configuration.
 | Python | `3.12.4` | Local `python --version` output |
 | Node.js | `25.2.1` | Maintainer-supplied runtime target; not independently checked in the supplied output |
 
-The frontend manifest supplied for this baseline has no Node.js `engines` constraint.
-Do not infer the Node.js runtime from `@types/node`.
+The frontend manifest declares an `engines` constraint of Node.js `>= 25.2.1`
+and npm `>= 11.6.2`. Do not infer the Node.js runtime from `@types/node`.
 
 ## 🐍 Backend dependencies
 
@@ -98,10 +99,10 @@ Manifest location: `agent-framework/frontend/ui/package.json`.
 
 | Package | Manifest constraint | Installed version |
 | --- | --- | --- |
-| `@ag-ui/client` | `^0.0.57` | `0.0.57` |
-| `@copilotkit/react-core` | `^1.60.1` | `1.60.1` |
-| `@copilotkit/react-ui` | `^1.60.1` | `1.60.1` |
-| `@copilotkit/runtime` | `^1.60.1` | `1.60.1` |
+| `@ag-ui/client` | not a direct dependency (transitive via CopilotKit) | `1.0.2` |
+| `@copilotkit/react-core` | `1.88.0` (exact) | `1.88.0` |
+| `@copilotkit/react-ui` | `1.88.0` (exact) | `1.88.0` |
+| `@copilotkit/runtime` | `1.88.0` (exact) | `1.88.0` |
 | `next` | `^15.0.0` | `15.5.19` |
 | `react` | `^19.0.0` | `19.2.7` |
 | `react-dom` | `^19.0.0` | `19.2.7` |
@@ -161,8 +162,9 @@ an authoritative source for v1 method names.
 
 Match AG2 APIs to installed `1.3.2` behavior. Agents are native `ag2.Agent`
 instances built with `create_agent` and the shared harness. The Python
-`ag-ui-protocol` package is pinned at `1.0.0`. The browser client is still
-`@ag-ui/client` `^0.0.57` with CopilotKit `^1.60.1`. Those are distinct
+`ag-ui-protocol` package is pinned at `1.0.0`. The browser client is now
+`@ag-ui/client` `1.0.2`, resolved transitively from CopilotKit `1.88.0`
+(the frontend no longer declares `@ag-ui/client` directly). Those are distinct
 dependencies: verify their event contract rather than assuming their version
 numbers should match.
 
@@ -208,7 +210,7 @@ non-trivial implementation plans.
 | AG2 | https://docs.ag2.ai/ | Match installed 1.3.2 |
 | AG2 AG-UI integration | https://docs.ag2.ai/docs/user-guide/ag-ui/ | Verify examples against installed AG2 |
 | AG-UI | https://docs.ag-ui.com/introduction | Check relevant Python/JavaScript release contracts |
-| CopilotKit | https://docs.copilotkit.ai/ | Match installed 1.60.1 packages |
+| CopilotKit | https://docs.copilotkit.ai/ | Match installed 1.88.0 packages |
 | Next.js | https://nextjs.org/docs | Match Next.js 15.5.19; select v15 guidance |
 | React | https://react.dev/ | Match React 19 behavior |
 | FastMCP | https://gofastmcp.com/v3/ and https://github.com/PrefectHQ/fastmcp/releases/tag/v3.4.11 | Declared `>=3.4.2,<4`; observed Aspire install `3.4.11` |
