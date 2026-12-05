@@ -30,7 +30,7 @@
 #   docker run -p 8080:8080 perf-agent-frontend
 # =============================================================================
 
-FROM node:22-slim
+FROM node:25.2.1-slim
 
 # System dependencies:
 #   curl            — kept for backward compat / manual debugging inside container

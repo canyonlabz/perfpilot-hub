@@ -2,6 +2,10 @@
   "name": "perfpilot-ui",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=25.2.1",
+    "npm": ">=11.6.2"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,10 +13,9 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "@ag-ui/client": "^0.0.57",
-    "@copilotkit/react-core": "^1.60.1",
-    "@copilotkit/react-ui": "^1.60.1",
-    "@copilotkit/runtime": "^1.60.1",
+    "@copilotkit/react-core": "1.88.0",
+    "@copilotkit/react-ui": "1.88.0",
+    "@copilotkit/runtime": "1.88.0",
     "@tailwindcss/typography": "^0.5.20",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
