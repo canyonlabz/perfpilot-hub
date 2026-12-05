@@ -4,6 +4,7 @@
 
 > ⚠️ **This project is under active development.**
 > Repository structure, APIs, setup instructions, Docker files, and documentation may change frequently while the platform is being assembled.
+> 🗺️ Curious where it's headed? See the [Roadmap](#roadmap) below.
 
 ---
 
@@ -11,17 +12,18 @@
 
 **PerfPilot-Hub** is an AI-assisted performance testing platform that brings together:
 
-* 🤖 **Multi-agent orchestration** for performance testing workflows
-* 🛩️ **Gateway MCP**, a unified MCP gateway for performance testing tools
-* 🧪 **JMeter script generation and execution**
-* 🔥 **BlazeMeter test execution and result collection**
-* 📊 **Datadog metrics, logs, and APM correlation**
-* 🧠 **PerfMemory**, a persistent AI memory layer for debugging and lessons learned
-* 📄 **Performance analysis and reporting**
-* 💬 **Collaboration integrations** such as Confluence, MS Teams, and SharePoint
-* 🖥️ **A browser-based CopilotKit / React UI** for human-in-the-loop workflows
+* 🤖 **AG2 multi-agent orchestration** — a "Pilot" Orchestrator delegates to specialist "Copilot" agents across scripting, execution, monitoring, analysis, reporting, and notifications, while humans stay in control of consequential actions.
+* 🔗 **A2A protocol support** — an A2A server lets upstream AI frameworks drive PerfPilot today; a downstream A2A client (so PerfPilot can call *other* agents) arrives with the official A2A SDK.
+* 🛩️ **PerfPilot Hub gateway** — one MCP endpoint for the entire performance-testing toolchain.
+* 🧪 **JMeter script generation and execution**, with **Playwright** browser capture for script creation.
+* 🔥 **BlazeMeter test execution and result collection**.
+* 📊 **Datadog metrics, logs, and APM correlation**.
+* 🧠 **PerfMemory**, a persistent AI memory layer (PostgreSQL + pgvector + Apache AGE) for debugging and lessons learned.
+* 📄 **Performance analysis and reporting**, with publishing to Confluence and SharePoint and notifications via MS Teams.
+* 🖥️ **A browser-based CopilotKit / React UI** (FlightDeck) for human-in-the-loop workflows.
+* 🐳 **Docker + .NET Aspire** one-command local orchestration — with cloud build/deploy pipelines (e.g., Azure) planned.
 
-PerfPilot-Hub extends the original `mcp-perf-suite` project into a broader platform that combines MCP tools, AI agents, an A2A server, an AG-UI backend, and a web frontend under one repository. The repository has been renamed from `mcp-perf-suite` to [`perfpilot-hub`](https://github.com/canyonlabz/perfpilot-hub) to reflect this evolution.
+PerfPilot-Hub extends the original `mcp-perf-suite` project into a broader platform that combines MCP tools, AG2 agents, an A2A server, an AG-UI backend, and a web frontend under one repository. The repository has been renamed from `mcp-perf-suite` to [`perfpilot-hub`](https://github.com/canyonlabz/perfpilot-hub) to reflect this evolution.
 
 ---
 
@@ -60,7 +62,7 @@ The codebase uses clear folder names such as `agent-framework/`, `mcp-perf-suite
 | **Copilots**          | Specialized agents                         | Domain-specific agents that assist with scripting, execution, monitoring, analysis, reporting, and notifications |
 | **Gateway MCP**       | `mcp-perf-suite/gateway-mcp/`              | The central MCP gateway that gives agents one endpoint for the full performance testing toolchain                |
 | **FlightDeck**        | `agent-framework/frontend/`                | The human-facing web UI where users interact with PerfPilot                                                      |
-| **ACARS**             | A2A server inside `agent-framework/`       | The agent-to-agent communication layer for upstream and downstream AI frameworks                                 |
+| **ACARS**             | A2A server inside `agent-framework/`       | The agent-to-agent layer — an A2A server for upstream AI frameworks today; a downstream client arrives with the official A2A SDK |
 | **Flight Log**        | Test artifacts, reports, and run history   | The record of what happened during a performance testing mission                                                 |
 | **Black Box**         | PerfMemory and persisted debugging context | The memory layer that helps agents recall prior issues, fixes, and lessons learned                               |
 
@@ -146,7 +148,7 @@ It is built around:
 
 ### 📡 ACARS
 
-**ACARS** is the agent-to-agent communication layer. In aviation, ACARS is associated with structured aircraft communication. In PerfPilot, the term represents the A2A server that allows upstream and downstream AI frameworks to communicate with the PerfPilot agent runtime.
+**ACARS** is the agent-to-agent communication layer. In aviation, ACARS is associated with structured aircraft communication. In PerfPilot, the term represents the A2A server that lets upstream AI frameworks communicate with the PerfPilot agent runtime today. A downstream A2A client — so PerfPilot can call other agents — arrives with the official A2A SDK.
 
 The implementation lives inside `agent-framework/backend/`.
 
@@ -287,16 +289,35 @@ Docker Compose files are included in `docker/` for building individual images or
 
 ---
 
+<a id="roadmap"></a>
+
 ## 🗺️ Roadmap
 
-Planned areas of work include:
+PerfPilot is built in phases on the AG2 + AG-UI foundation already in place.
+Here's the short version of what's coming — see the full [ROADMAP](ROADMAP.md)
+for the current state and details.
 
-* [x] ~~One-command local startup~~ — ✅ `aspire run` starts all 14 resources
-* [x] ~~Persistent multi-thread conversation history~~ — ✅ PostgreSQL-backed threads survive restarts
-* [x] ~~Specialist agents for scripting, execution, monitoring, analysis, and reporting~~ — ✅ Working
-* [ ] Human-in-the-loop approval cards in the Web UI
-* [ ] Task progress streaming and test-run result views in the Web UI
-* [ ] Contribution guidelines
+* **🚀 Phase 1 — Web UI upgrade.** The latest CopilotKit / React, with
+  real-time streaming chat so you watch the Pilot and Copilots work live.
+* **🧠 Phase 2 — Smarter agents.** New AG2 powers: per-agent Skills,
+  multimodality (images, audio, video, documents), on-demand chart image
+  generation, decision models, built-in tools, and voice (speech ⇄ text).
+* **🗄️ Phase 3 — FastMCP v4.** Interactive "Apps" rendered right inside the Web
+  UI, tool caching and a storage backend, and built-in auth.
+* **🔗 Phase 4 — Official A2A SDK.** Swap the custom A2A server for the
+  standards-based A2A Python SDK, and add a downstream client so PerfPilot can
+  call other agents.
+* **🔭 Exploring.** "SwarmChat" (think Slack for your agents) and official
+  OpenTelemetry export to APMs like Datadog and New Relic.
+
+**Already shipped:**
+
+* [x] One-command local startup — `aspire run` brings up the whole stack
+* [x] Persistent, multi-thread conversation history (survives restarts)
+* [x] Durable native agent event history
+* [x] Specialist agents for scripting, execution, monitoring, analysis, and reporting
+
+➡️ Full details and architecture: [ROADMAP.md](ROADMAP.md)
 
 ---
 
