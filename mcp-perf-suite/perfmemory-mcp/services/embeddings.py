@@ -127,7 +127,7 @@ class EmbeddingProvider:
         """Generate embedding using Azure OpenAI.
 
         Requires AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT, and
-        AZURE_OPENAI_DEPLOYMENT to be configured.
+        AZURE_OPENAI_EMBEDDING_MODEL to be configured.
         """
         client = self._get_azure_client()
         deployment = self.config.get("azure_deployment", "text-embedding-3-small")

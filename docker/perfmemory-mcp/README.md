@@ -112,7 +112,7 @@ Choose one of three providers via `EMBEDDING_PROVIDER`:
 |---|---|
 | `AZURE_OPENAI_API_KEY` | Azure OpenAI API key *(sensitive — must not be shared or committed)* |
 | `AZURE_OPENAI_ENDPOINT` | Azure OpenAI resource endpoint, e.g. `https://your-resource.openai.azure.com/` |
-| `AZURE_OPENAI_DEPLOYMENT` | Deployment name for the embedding model |
+| `AZURE_OPENAI_EMBEDDING_MODEL` | Deployment name for the embedding model |
 | `AZURE_OPENAI_API_VERSION` | API version, e.g. `2024-02-15-preview` |
 
 #### `ollama` (local, no cloud dependency)

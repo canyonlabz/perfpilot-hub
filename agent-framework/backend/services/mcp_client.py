@@ -42,10 +42,14 @@ this module can be imported in environments without FastMCP installed
 
 import logging
 import os
+import threading
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
+from uuid import UUID
 
 log = logging.getLogger(__name__)
+_LOGGER_NAME = "services.mcp_client"
 
 DEFAULT_GATEWAY_URL = "http://localhost:8888/mcp/"
 DEFAULT_PLAYWRIGHT_URL = "http://localhost:8931/mcp"
@@ -210,23 +214,37 @@ class McpPreflightError(Exception):
     """Web-UI BYOT binding or JWT missing. Do not call the MCP."""
 
 
-def _caller_field(key: str) -> Any:
-    try:
-        from agents.orchestrator.agent import _caller_identity
-    except Exception:
+def _normalize_task_id(task_id: object) -> str | None:
+    if task_id is None:
         return None
-    return _caller_identity.get(key)
+    text = str(task_id).strip()
+    return text or None
 
 
-def _is_web_ui() -> bool:
-    return _caller_field("surface") == "web_ui"
+def _context_option_name() -> str:
+    try:
+        from ag2.utils import CONTEXT_OPTION_NAME
+    except Exception:
+        return "__ctx__"
+    return CONTEXT_OPTION_NAME
 
 
-def _web_ui_user_id() -> str | None:
-    value = _caller_field("user_id")
-    if isinstance(value, str) and value.strip():
-        return value.strip()
-    return None
+def task_id_from_tool_args(args: dict | None) -> str | None:
+    """Read ``task_id`` off the in-process AG2 run object, if present.
+
+    ``agent.ask(..., variables={"task_id": ...})`` copies that variable onto
+    the run context. The tool wrapper receives the context under the reserved
+    keyword and must drop the object before any gateway call. This reads the
+    task id only. It does not read or write a user id.
+    """
+    if not isinstance(args, dict):
+        return None
+    ctx = args.get(_context_option_name())
+    variables = getattr(ctx, "variables", None)
+    getter = getattr(variables, "get", None)
+    if not callable(getter):
+        return None
+    return _normalize_task_id(getter("task_id"))
 
 
 def _byot_name(tool_name: str) -> str | None:
@@ -258,13 +276,187 @@ def _strip_secret_kwargs(args: dict | None) -> dict:
     }
 
 
-async def resolve_mcp_http_headers() -> dict[str, str]:
-    """Mint ``Authorization: Bearer`` for Web-UI. Empty dict for A2A."""
-    if not _is_web_ui():
+def _strip_injected_run_context(args: dict | None) -> dict:
+    """Drop the agent framework's injected run context before an MCP call.
+
+    AG2 1.3.x injects its run context (an object holding the live, non-
+    serializable event stream) into every tool invocation under a reserved
+    keyword. A tool that declares a context-typed parameter absorbs it; the
+    generic ``**kwargs`` MCP wrappers in ``mcp_tool_registry`` do not, so the
+    object lands in ``kwargs``. Forwarding it to the gateway makes the MCP
+    request serialization fail (the stream object is not JSON-serializable).
+
+    This run context is an agent-process concept and must never cross the MCP
+    wire: the protocol carries only the JSON arguments that match a tool's
+    input schema. (The MCP server injects its own, separate request/session
+    context into the tool implementation on its side; the two are unrelated.)
+    The reserved keyword name is imported from the agent framework so it tracks
+    the installed version rather than being hardcoded here.
+    """
+    if not isinstance(args, dict):
         return {}
-    user_id = _web_ui_user_id()
-    if not user_id:
+    try:
+        from ag2.utils import CONTEXT_OPTION_NAME
+    except Exception:
+        CONTEXT_OPTION_NAME = "__ctx__"
+    return {key: value for key, value in args.items() if key != CONTEXT_OPTION_NAME}
+
+
+@dataclass(frozen=True)
+class _TaskCaller:
+    """Whether a task's session is Web-UI, and that session's owner.
+
+    ``user_id`` is ``auth.owner_of_task`` when ``web_ui`` is true and the
+    session row has an owner. It is never taken from the process-wide
+    caller slot.
+    """
+
+    web_ui: bool
+    user_id: str | None
+
+
+def _log_identity(
+    body: str,
+    task_id: str | None = None,
+    *,
+    level: int = logging.WARNING,
+    exception_type: str | None = None,
+) -> None:
+    """Record an identity event. Attributes carry no user id, token, or PAT."""
+    from utils.logging_config import log_event
+
+    attributes: dict[str, str] = {}
+    if task_id:
+        attributes["mcp.task_id"] = task_id
+    if exception_type:
+        attributes["exception.type"] = exception_type
+    log_event(_LOGGER_NAME, level, body, attributes)
+
+
+async def _task_caller(task_id: str | None) -> _TaskCaller:
+    """Load the task's session and return its Web-UI owner.
+
+    Missing task id, a non-UUID, a missing row, or a session whose
+    ``source`` is not ``web_ui`` mints nothing. A Web-UI session with no
+    owner is logged and also mints nothing.
+    """
+    normalized = _normalize_task_id(task_id)
+    if normalized is None:
+        return _TaskCaller(False, None)
+    try:
+        task_uuid = UUID(normalized)
+    except ValueError:
+        _log_identity("mcp_identity_task_id_not_uuid")
+        return _TaskCaller(False, None)
+
+    try:
+        from stores import session_store, task_store
+        from utils.auth import owner_of_task
+
+        task = await task_store.get_task(task_uuid)
+        if task is None:
+            _log_identity("mcp_identity_task_not_found", normalized)
+            return _TaskCaller(False, None)
+        session = await session_store.get_session(task.session_id)
+        if session is None:
+            _log_identity("mcp_identity_session_not_found", normalized)
+            return _TaskCaller(False, None)
+        if session.source != "web_ui":
+            return _TaskCaller(False, None)
+        owner = await owner_of_task(task_uuid)
+    except Exception as exc:
+        _log_identity(
+            "mcp_identity_lookup_failed",
+            normalized,
+            exception_type=type(exc).__name__,
+        )
+        return _TaskCaller(False, None)
+
+    if not isinstance(owner, str) or not owner.strip():
+        _log_identity("mcp_identity_web_ui_owner_missing", normalized)
+        return _TaskCaller(True, None)
+    return _TaskCaller(True, owner.strip())
+
+
+# Re-mint when the one-hour JWT is inside this window of its exp. A shorter
+# TTL keeps the window to a tenth of that TTL so a call does not refresh
+# on every use.
+_TOKEN_REFRESH_WINDOW = timedelta(seconds=60)
+# No session-teardown signal exists. Drop a cached token that has not been
+# used for this long. The next call mints again. A long tool call does not
+# need the cache while it is in flight; the next call after a quiet gap
+# longer than this re-mints.
+_TOKEN_IDLE_TIMEOUT = timedelta(hours=4)
+
+_token_cache: dict[str, "_CachedMint"] = {}
+_token_cache_lock = threading.Lock()
+
+
+@dataclass
+class _CachedMint:
+    """One user's minted Web-UI token. The token value is never logged."""
+
+    token: str
+    expires_at: datetime
+    last_used: datetime
+
+
+def _refresh_window(ttl_seconds: int) -> timedelta:
+    seconds = min(int(_TOKEN_REFRESH_WINDOW.total_seconds()), max(1, ttl_seconds // 10))
+    return timedelta(seconds=seconds)
+
+
+def _drop_idle_locked(now: datetime) -> None:
+    """Remove unused entries. Caller holds ``_token_cache_lock``."""
+    stale = [
+        key
+        for key, entry in _token_cache.items()
+        if now - entry.last_used >= _TOKEN_IDLE_TIMEOUT
+    ]
+    for key in stale:
+        _token_cache.pop(key, None)
+
+
+def _cached_token(user_id: str, now: datetime) -> str | None:
+    """Return a cached token that is still inside its refresh window."""
+    from services.mcp_context_jwt import MCP_JWT_TTL_SECONDS
+
+    window = _refresh_window(MCP_JWT_TTL_SECONDS)
+    with _token_cache_lock:
+        _drop_idle_locked(now)
+        entry = _token_cache.get(user_id)
+        if entry is None or now >= entry.expires_at - window:
+            return None
+        entry.last_used = now
+        return entry.token
+
+
+def _store_token(user_id: str, token: str, expires_at: datetime, now: datetime) -> None:
+    with _token_cache_lock:
+        _token_cache[user_id] = _CachedMint(
+            token=token,
+            expires_at=expires_at,
+            last_used=now,
+        )
+        _drop_idle_locked(now)
+
+
+async def resolve_mcp_http_headers(task_id: str | None = None) -> dict[str, str]:
+    """Mint ``Authorization: Bearer`` for a Web-UI task. Empty dict otherwise.
+
+    The user is the session owner of ``task_id`` (``auth.owner_of_task``).
+    A minted token is reused for that user until it nears expiry or sits
+    unused past the idle timeout. A2A sessions and calls with no task id
+    mint nothing, so they keep using environment credentials.
+    """
+    caller = await _task_caller(task_id)
+    if not caller.web_ui or not caller.user_id:
         return {}
+    user_id = caller.user_id
+    now = datetime.now(timezone.utc)
+    cached = _cached_token(user_id, now)
+    if cached is not None:
+        return {"Authorization": f"Bearer {cached}"}
     name = ""
     email = ""
     try:
@@ -274,32 +466,66 @@ async def resolve_mcp_http_headers() -> dict[str, str]:
         if profile is not None:
             name = profile.display_name or ""
             email = profile.email or ""
-    except Exception:
-        log.debug("JWT profile lookup skipped", exc_info=True)
-    try:
-        from services.mcp_context_jwt import mint_mcp_context_jwt
-
-        token = mint_mcp_context_jwt(user_id=user_id, name=name, email=email)
     except Exception as exc:
-        log.info("JWT not minted (%s)", type(exc).__name__)
+        _log_identity(
+            "mcp_identity_profile_lookup_skipped",
+            level=logging.DEBUG,
+            exception_type=type(exc).__name__,
+        )
+    try:
+        from services.mcp_context_jwt import MCP_JWT_TTL_SECONDS, mint_mcp_context_jwt
+
+        issued = datetime.now(timezone.utc)
+        token = mint_mcp_context_jwt(
+            user_id=user_id,
+            name=name,
+            email=email,
+            now=issued,
+        )
+    except Exception as exc:
+        _log_identity(
+            "mcp_identity_jwt_not_minted",
+            exception_type=type(exc).__name__,
+        )
         return {}
+    _store_token(
+        user_id,
+        token,
+        issued + timedelta(seconds=MCP_JWT_TTL_SECONDS),
+        issued,
+    )
     return {"Authorization": f"Bearer {token}"}
 
 
-async def prepare_mcp_call(tool_name: str, args: dict | None) -> dict:
-    """Web-UI: preflight BYOT tools and strip secret kwargs. A2A: pass through."""
-    if not _is_web_ui():
-        return dict(args) if isinstance(args, dict) else {}
+async def prepare_mcp_call(
+    tool_name: str,
+    args: dict | None,
+    task_id: str | None = None,
+) -> dict:
+    """Web-UI: preflight BYOT tools and strip secret kwargs. A2A: pass through.
+
+    Both paths first drop the agent framework's injected run context (see
+    ``_strip_injected_run_context``), which must never reach the gateway.
+    ``task_id`` is read from that object first when the caller did not pass
+    one, so the gateway still receives only JSON arguments. Web-UI preflight
+    uses that task's session owner. Any other session passes args through.
+    """
+    if task_id is None:
+        task_id = task_id_from_tool_args(args)
+    args = _strip_injected_run_context(args)
+    caller = await _task_caller(task_id)
+    if not caller.web_ui:
+        return dict(args)
     byot = _byot_name(tool_name)
     if byot:
-        user_id = _web_ui_user_id()
+        user_id = caller.user_id
+        if not user_id:
+            raise McpPreflightError(
+                f"Web-UI cannot call {byot} because the task session has no owner."
+            )
         from stores import user_project_binding_store
 
-        binding = (
-            await user_project_binding_store.get_active_binding(user_id)
-            if user_id
-            else None
-        )
+        binding = await user_project_binding_store.get_active_binding(user_id)
         token_name = (
             getattr(binding, f"{byot}_token_name", None) if binding else None
         )
@@ -308,7 +534,7 @@ async def prepare_mcp_call(tool_name: str, args: dict | None) -> dict:
             raise McpPreflightError(
                 f"No token configured for {byot} on project {project}."
             )
-        headers = await resolve_mcp_http_headers()
+        headers = await resolve_mcp_http_headers(task_id=task_id)
         if "Authorization" not in headers:
             raise McpPreflightError(
                 f"Web-UI cannot call {byot} because the secrets "
@@ -415,7 +641,9 @@ class MCPClient:
         from fastmcp import Client
         from fastmcp.client.transports import StreamableHttpTransport
 
-        headers = await resolve_mcp_http_headers()
+        # Connect has no task. A tool call passes the run's task id and
+        # mints from that task's session row.
+        headers = await resolve_mcp_http_headers(task_id=None)
         if headers:
             self._transport = StreamableHttpTransport(
                 url=self._config.gateway_url,
@@ -449,7 +677,7 @@ class MCPClient:
         self._require_connected()
         if not use_cache or self._tool_catalog_cache is None:
             self._tool_catalog_cache = await self._client.list_tools()
-        return filter_tools(self._tool_catalog_cache, self._config.allowed_namespaces)
+        return filter_tools(self._tool_catalog_cache or [], self._config.allowed_namespaces)
 
     async def list_tools_raw(self) -> list:
         """Return the unfiltered tool catalog (admin / smoke-test use only).

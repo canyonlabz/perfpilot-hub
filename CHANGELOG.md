@@ -1,249 +1,75 @@
-# 📋 PerfPilot-Hub — Changelog (November 2026)
+# 📋 PerfPilot-Hub — Changelog (December 2026)
 
-This document summarizes the enhancements added to PerfPilot-Hub during November 2026.
+This document summarizes the enhancements added to PerfPilot-Hub during December 2026.
 
 ---
 
 ## 📑 Table of Contents
 
-- [🗂️ 0. Project catalog schema](#0-project-catalog-schema)
-- [🔧 1. Caller identity snapshot/restore](#1-caller-identity-snapshotrestore)
-- [🛠️ 2. Execution-agent delegation and MCP dispatch](#2-execution-agent-delegation-and-mcp-dispatch)
-- [📊 3. Structured task results injection](#3-structured-task-results-injection)
-- [🔌 4. Execution-agent gateway MCP tool registration](#4-execution-agent-gateway-mcp-tool-registration)
-- [📝 5. Specialist agent instructions accuracy](#5-specialist-agent-instructions-accuracy)
-- [✨ 6. Files created](#6-files-created)
-- [🔧 7. Files modified](#7-files-modified)
+- [💾 1. Durable native AG2 event history](#1-durable-native-ag2-event-history)
+- [✨ 2. Files created](#2-files-created)
+- [🔧 3. Files modified](#3-files-modified)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
 
-## 🗂️ 0. Project catalog schema
+## 💾 1. Durable native AG2 event history
 
-**Branch:** `feature/backend-environments-yaml-schema-update`
+**Branch:** `upgrade/ag2-1.3.2-agui-1.0.0`
 
-`environments.example.yaml` is now project-centric. Each project can
-declare `load_testing`, `project_management`, and `documentation`
-blocks with a `provider`, plus environments and an optional certificate
-profile. The file holds topology only.
+`agent_stream_events` (migration `017`) now receives the native AG2 event
+stream. The human chat transcript is unchanged: both surfaces still rebuild
+each turn from `conversation_messages`, and nothing replays the stored events
+back into a model turn — this change only writes them.
 
-`services/resolvers/project_catalog.py` loads that file (or the example
-fallback) and builds one context dict for A2A metadata and the Web UI
-active project. Delegation stamps the dict onto specialist payloads.
-The previous flat `services/env_resolver.py` is removed.
+A per-turn persistence observer records each turn's **non-transient** AG2
+events (model responses, tool calls, tool results, usage) from both native
+ask sites:
 
----
+- **Web UI** — the CopilotKit `AGUIStream.dispatch`, keyed by the CopilotKit
+  thread id.
+- **A2A** — the orchestrator and every specialist via `agent.ask`, keyed by
+  the client-supplied context id. A stateless A2A request (no context id)
+  writes nothing.
 
-## 🔧 1. Caller identity snapshot/restore
+The observer does not write during the run. AG2 already retains the turn's
+events, so the observer captures the run context and, after the turn
+completes, appends the retained non-transient events through an
+`ag2.history.Storage` adapter over `agent_stream_events`. Persisting after the
+turn keeps database I/O off the AG2 dispatch pipeline. Events are stored as
+JSON (never pickled): each row carries the event class name and a payload that
+includes the fully-qualified class name, so a row can be rebuilt into an event
+instance. Write failures are logged and swallowed; a persistence hiccup never
+breaks the turn.
 
-**Branch:** `fix/agent-delegation-and-caller-identity`
-
-The module-level `_caller_identity` dict in `agents/orchestrator/agent.py`
-carries per-request identity (user_id, thread_id, session_id, etc.) across
-AG2's thread isolation boundary. When the Web UI's inline-drain mechanism
-starts a delegated specialist task in the same turn, the child task's
-`_clear_web_ui_caller()` wiped the dict — killing subsequent delegations
-in the same orchestrator turn.
-
-**Fix:** replaced wipe-on-exit with snapshot/restore semantics.
-
-- Added `snapshot_caller_identity()` — returns a shallow copy of the
-  current `_caller_identity` dict before entering a child context.
-- Added `restore_caller_identity(snapshot)` — restores the dict from a
-  prior snapshot on exit instead of wiping all fields.
-- Renamed `_clear_web_ui_caller()` to `_restore_caller_snapshot(snapshot)`
-  in `specialist_agents.py` — restores the snapshot instead of clearing.
-- Rewrote `_restore_web_ui_caller()` to return
-  `tuple[bool, dict | None]` — captures the snapshot and skips restore
-  when a live `session_id` is already present (inline-drain scenario).
-- Both call sites updated: `_run_execution_agent` finally block and
-  `_run_mcp_specialist_agent` finally block.
+Identity resolution, task ownership, and `conversation_messages` behavior are
+unchanged. There is no `user_id` column on this log; a reader must derive
+ownership from the parent thread when a read path is added later.
 
 ---
 
-## 🛠️ 2. Execution-agent delegation and MCP dispatch
-
-**Branch:** `fix/agent-delegation-and-caller-identity`
-
-Three related sub-fixes address the execution-agent's MCP tool handling:
-
-### 2a. Prompt corrections
-
-The orchestrator's INSTRUCTIONS.md §9.6 listed 14 MCP tool names with
-incomplete parameter schemas. The orchestrator has no access to MCP tools
-and cannot validate arguments — that is the specialist's job via FastMCP
-v3.x docstring-derived schemas.
-
-- **Orchestrator INSTRUCTIONS.md:** Removed the MCP pass-through table
-  (§9.6). Replaced with intent-based delegation guidance. Added §11
-  item 3: "Do not name MCP tools or set MCP tool arguments when
-  delegating to the execution-agent." Updated §2 table row.
-- **Execution-agent INSTRUCTIONS.md:** Added §5.1 documenting
-  intent-based payloads (no `tool` field). Three-point guidance:
-  inspect FastMCP catalog, prefer composites, use individual
-  `blazemeter_*` tools only for specific operations.
-
-### 2b. Dispatcher rewrite
-
-The MCP pass-through branch in `_run_execution_agent` bypassed the
-execution-agent's LLM, forwarding args verbatim via
-`call_mcp_tool_passthrough`. The orchestrator (with no MCP schemas)
-became the only reasoning agent — schema mismatches caused Pydantic
-validation errors that wasted retry budget.
-
-- Replaced the MCP pass-through block with routing to
-  `_run_mcp_specialist_agent()` — the execution-agent's LLM now
-  validates args against live FastMCP schemas.
-- Three-way routing: **composite tools** (direct Python dispatch),
-  **intent-based** (no `tool` field → LLM dispatch),
-  **MCP tool names** (`blazemeter_*`/`jmeter_*` → LLM dispatch).
-- Removed unused `call_mcp_tool_passthrough` and
-  `passthrough_process_session_artifacts` imports.
-
-### 2c. Retry policy fix
-
-`call_mcp_tool_passthrough` retried all exceptions 3 times including
-deterministic Pydantic validation errors, wasting 10+ seconds per bad
-call.
-
-- Added `_is_validation_error(exc)` helper — detects `validation error`,
-  `unexpected_keyword_argument`, `missing_argument`, and
-  `missing required argument` markers (case-insensitive).
-- Both `call_mcp_tool_passthrough` and
-  `call_mcp_tool_passthrough_for_specialist` now short-circuit on
-  validation errors: return immediately on attempt 1 with
-  `error.type = "ValidationError"`. Transient errors still retry.
-
----
-
-## 📊 3. Structured task results injection
-
-**Branch:** `fix/agent-delegation-and-caller-identity`
-
-Two gaps prevented structured data from prior tasks being available in
-subsequent conversation turns:
-
-1. `_build_completion_summary` only extracted `reply_text` / `summary` /
-   `message` — execution-agent pass-through results (which carry data in
-   `tool_result` but no `reply_text`) produced a bare "completed
-   successfully" message.
-2. `agui_server.py` only injected `known_test_run_ids` — structured
-   fields like `sessions_id`, artifact paths, and public URLs were lost
-   between turns.
-
-**Fix:**
-
-- **New helper:** `services/helpers/task_result_fields.py` — whitelisted
-  key-field extractor. Maps 10 tool names to their safe-to-surface
-  fields. Unknown tools get fallback extraction (`status`, `ok`).
-  Normalizes `sessionsId` → `sessions_id`. Excludes `None` values and
-  non-dict inputs.
-- **Completion summary enrichment** (`task_executor.py`): when no
-  `reply_text`/`summary`/`message` is present and the result contains a
-  `tool_result` dict, extracts whitelisted key fields and formats them
-  as JSON in the conversation thread.
-- **Known-task-results injection** (`agui_server.py`): added
-  `MAX_TASK_RESULTS_INJECTION = 20` module-level constant. After the
-  existing secrets hint injection, queries terminal tasks for the
-  thread, extracts key fields, and injects a
-  `SystemMessage(id="webui-known-task-results")` so the orchestrator
-  LLM sees prior outcomes on subsequent turns.
-
----
-
-## 🔌 4. Execution-agent gateway MCP tool registration
-
-**Branch:** `fix/specialist-agent-instructions`
-
-The execution-agent's `build_execution_agent()` factory only registered the
-4 composite agent tools (`start_performance_test`, `wait_for_completion`,
-`extract_test_run_artifacts`, `provision_performance_test`) on the agent's
-LLM catalog. It never called `register_mcp_tools_on_agent()` to register
-the full `blazemeter_*` and `jmeter_*` MCP tool catalog from the gateway.
-When the orchestrator delegated intent-based requests (e.g., "list
-BlazeMeter workspaces"), the execution-agent's LLM had no matching tool
-and honestly replied `OutOfScope`.
-
-**Pre-existing defect.** Not caused by the BUG-011 fixes — the gap
-predates both the delegation fix branch and the OSS port.
-
-**Fix:** Mirrored the script-agent's `_register_gateway_tools()` pattern.
-
-- Added `GATEWAY_MCP_NAMESPACES = ["blazemeter", "jmeter"]` module
-  constant in `agents/execution-agent/agent.py`.
-- Added `_register_gateway_tools(agent) -> int` helper that calls
-  `services.mcp_tool_registry.register_mcp_tools_on_agent()` with the
-  namespace allowlist. Handles both the `asyncio.run` path and the
-  `ThreadPoolExecutor` path (for Web UI where an event loop is already
-  running).
-- `build_execution_agent()` now calls `_register_gateway_tools(agent)`
-  after `_register_tools(agent)` and logs the registered count.
-- Smoke-test verified: 37 gateway MCP tools registered, execution-agent
-  LLM selected `blazemeter_get_workspaces` from its live catalog and
-  returned workspace data successfully.
-
----
-
-## 📝 5. Specialist agent instructions accuracy
-
-**Branch:** `fix/specialist-agent-instructions`
-
-Audited all 7 specialist agent INSTRUCTIONS.md files. The execution-agent's
-instructions were too restrictive — §3 titled "The four agent tools
-available to you" caused the LLM to believe it only had 4 tools,
-overshadowing the intent-based delegation added in §5.1.
-
-- **Execution-agent INSTRUCTIONS.md:**
-  - Added §2 "MCP tools — runtime discovery" subsection describing the
-    `blazemeter_*` and `jmeter_*` namespaces in general capability
-    terms (not hardcoded tool names).
-  - Added §2 "How to use your tools" three-point guidance matching
-    the pattern used by all other specialists.
-  - Renamed §3 from "The four agent tools available to you" to "Your
-    four composite agent tools" — clarifies these are pipeline wrappers,
-    not the exhaustive tool set.
-  - Reworded §5.1 point 3 from restrictive ("Only call individual...")
-    to permissive ("Individual `blazemeter_*` MCP tools are fully
-    available...").
-- **Orchestrator INSTRUCTIONS.md:**
-  - §5 Step 2: Expanded execution-agent routing to include BlazeMeter
-    resource discovery and management operations.
-- **Execution-agent config.example.yaml:**
-  - Updated §2 comment to list all 18 non-deprecated `blazemeter_*`
-    tools organized into four categories (Discovery, Execution,
-    Provisioning, Shared folder management).
-- **Other specialists (reporting, script, analysis, monitoring,
-  notifications):** Audited — no issues found.
-
----
-
-## ✨ 6. Files created
+## ✨ 2. Files created
 
 | File | Purpose |
 |------|---------|
-| `agent-framework/backend/services/helpers/task_result_fields.py` | Whitelisted key-field extractor for task results |
-| `agent-framework/backend/services/resolvers/project_catalog.py` | Project and capability resolver for environments.yaml |
-| `tests/agent_framework/services/test_project_catalog.py` | Catalog, alias, and context-dict tests |
-| `tests/agent_framework/services/test_caller_identity_lifecycle.py` | 10 regression tests for snapshot/restore caller identity |
-| `tests/agent_framework/services/test_mcp_passthrough_retry_policy.py` | 12 tests for validation error short-circuit and transient retry |
-| `tests/agent_framework/services/test_execution_agent_dispatch.py` | 8 tests for three-way dispatch routing |
-| `tests/agent_framework/services/test_task_result_fields.py` | 16 tests for whitelisted key-field extraction |
-| `tests/agent_framework/services/test_completion_summary_enrichment.py` | 7 tests for completion summary enrichment |
-| `tests/agent_framework/agents/test_execution_agent_gateway_registration.py` | 3 tests for gateway MCP tool registration |
+| `agent-framework/backend/stores/stream_event_store.py` | Append-only access to the `agent_stream_events` native-event log |
+| `agent-framework/backend/stores/db_event_storage.py` | `ag2.history.Storage` adapter + per-turn persistence observer factory |
+| `agent-framework/backend/agui/__init__.py` + `agui/event_history.py` | AG-UI server package; Web-UI event observer bind keyed by CopilotKit thread id |
+| `agent-framework/backend/a2a/server/utils/event_history.py` | A2A event observer bind keyed by the client context id |
+| `tests/agent_framework/stores/test_stream_event_store.py` | 7 tests for the append-only event store (DB faked) |
+| `tests/agent_framework/stores/test_db_event_storage.py` | 13 tests: event serialization round-trip, key-bound adapter, persistence observer |
+| `tests/agent_framework/agui/test_event_history.py` + `a2a/test_event_history_bind.py` | Observer-bind tests for both surfaces |
 
-## 🔧 7. Files modified
+---
+
+## 🔧 3. Files modified
 
 | File | Changes |
 |------|---------|
-| `agent-framework/backend/agents/orchestrator/agent.py` | Added `snapshot_caller_identity()` and `restore_caller_identity()` helpers |
-| `agent-framework/backend/services/specialist_agents.py` | Snapshot/restore in `_restore_web_ui_caller`; replaced MCP pass-through with LLM dispatch; removed unused pass-through imports |
-| `agent-framework/backend/services/helpers/mcp_passthrough.py` | Added `_is_validation_error()` guard; validation errors return on attempt 1 |
-| `agent-framework/backend/services/task_executor.py` | `_build_completion_summary` enriched with key-field extraction for execution-agent results |
-| `agent-framework/backend/agui_server.py` | `MAX_TASK_RESULTS_INJECTION = 20` constant; known-task-results system hint injection |
-| `agent-framework/backend/agents/orchestrator/INSTRUCTIONS.md` | Removed MCP pass-through table (§9.6); added intent-based delegation; §5 Step 2 expanded for BlazeMeter discovery; §11 item 3 prohibition |
-| `agent-framework/backend/agents/execution-agent/INSTRUCTIONS.md` | Added §2 MCP tools runtime discovery + "How to use your tools"; renamed §3 to "composite agent tools"; rewrote §5.1 point 3 as permissive |
-| `agent-framework/backend/agents/execution-agent/agent.py` | Added `GATEWAY_MCP_NAMESPACES` constant and `_register_gateway_tools()` helper; `build_execution_agent()` registers gateway MCP tools |
-| `agent-framework/backend/agents/execution-agent/config.example.yaml` | Updated §2 comment with full 18-tool non-deprecated `blazemeter_*` catalog |
+| `agent-framework/backend/agui_server.py` | Durable event-history observer on the CopilotKit dispatch, flushed after the turn |
+| `agent-framework/backend/services/task_executor.py` | A2A orchestrator turn attaches the durable event-history observer |
+| `agent-framework/backend/services/specialist_agents.py` | Specialists attach the durable event-history observer; `_run_native_agent` flushes it after `agent.ask` |
+| `agent-framework/backend/sql/017_create_agent_stream_events.sql` | Corrected the `Storage`-mapping header comment (documentation only; no DDL change, migration not re-run) |
 
 ---
 
@@ -251,6 +77,7 @@ overshadowing the intent-based delegation added in §5.1.
 
 | Month | Link | Highlights |
 |-------|------|------------|
+| November 2026 | [CHANGELOG-2026-11.md](docs/changelogs/CHANGELOG-2026-11.md) | AG2 1.3.2 + AG-UI 1.0 upgrade, project catalog schema, caller identity snapshot/restore, execution-agent delegation and MCP dispatch, LLM provider config hygiene |
 | October 2026 | [CHANGELOG-2026-10.md](docs/changelogs/CHANGELOG-2026-10.md) | Framework-assigned test_run_id, A2A compliance pass, .NET Aspire orchestration, Web UI visual port, bring-your-own tokens |
 | September 2026 | [CHANGELOG-2026-09.md](docs/changelogs/CHANGELOG-2026-09.md) | GitHub MCP, BlazeMeter test provisioning, A2A new-JMX pipeline, documentation refactor, Docker full-stack refactor |
 | August 2026 | [CHANGELOG-2026-08.md](docs/changelogs/CHANGELOG-2026-08.md) | Repository restructuring, agent-framework containers, HITL approval flow, user identity, task management UI |
@@ -264,4 +91,4 @@ overshadowing the intent-based delegation added in §5.1.
 
 ---
 
-*Last Updated: November 12, 2026*
+*Last Updated: December 3, 2026*
