@@ -7,6 +7,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { fetchMessages } from "@/lib/api";
 import type { Message as DbMessage } from "@/lib/types";
+import { useSpecialistProgress } from "@/lib/useSpecialistProgress";
+import { SpecialistProgressList } from "./specialist-progress";
 import { ArrowUp, Check, Mic, Plus, Square } from "lucide-react";
 
 interface ChatPanelProps {
@@ -166,11 +168,19 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
   // After streaming completes (and DB reloads), clear live to avoid duplicates.
   const liveMessages = isLoading ? visibleMessages : [];
 
+  // Live, curated progress for specialists delegated during this thread. Fed by
+  // the existing /api/events SSE channel; renders inline below the messages.
+  const specialistProgress = useSpecialistProgress(
+    threadId,
+    visibleMessages,
+    isLoading,
+  );
+
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [historyMessages.length, visibleMessages.length, isLoading]);
+  }, [historyMessages.length, visibleMessages.length, isLoading, specialistProgress.length]);
 
   async function handleSend(e?: FormEvent) {
     e?.preventDefault();
@@ -246,6 +256,8 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
           }
           return null;
         })}
+
+        <SpecialistProgressList items={specialistProgress} />
 
         {isLoading &&
           liveMessages.filter(
