@@ -297,15 +297,6 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
           />
         ))}
 
-        {historyLoaded &&
-          historyMessages.length > 0 &&
-          liveMessages.length === 0 &&
-          !isLoading && (
-            <div className="pp-divider">
-              End of history — continue the conversation below
-            </div>
-          )}
-
         {liveMessages.map((msg) => {
           if (msg.isTextMessage()) {
             return (
@@ -329,6 +320,15 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
         })}
 
         <SpecialistProgressList items={specialistProgress} />
+
+        {historyLoaded &&
+          historyMessages.length > 0 &&
+          liveMessages.length === 0 &&
+          !isLoading && (
+            <div className="pp-divider">
+              End of history — continue the conversation below
+            </div>
+          )}
 
         {isLoading &&
           liveMessages.filter(
