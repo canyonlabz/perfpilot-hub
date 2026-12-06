@@ -79,14 +79,29 @@ const BACKSTOP_POLL_MS = 4000;
  * is followed over the existing ``/api/events`` SSE channel via
  * ``subscribeToTask``. Only curated fields (agent, status, progress) are kept;
  * raw results/errors are never retained here.
+ *
+ * ``onTaskTerminal`` fires exactly once per task the first time it reaches a
+ * terminal status, so a consumer can react (e.g. reload the thread to pick up
+ * the orchestrator's persisted completion summary). It never carries task
+ * result/error payloads — only the task id and terminal status.
  */
 export function useSpecialistProgress(
   threadId: string | null,
   visibleMessages: readonly unknown[],
   isLoading: boolean,
+  onTaskTerminal?: (taskId: string, status: TaskStatus) => void,
 ): SpecialistProgress[] {
   const [entries, setEntries] = useState<SpecialistProgress[]>([]);
   const subsRef = useRef<Map<string, () => void>>(new Map());
+
+  // Latest terminal callback, read via ref so ``track`` stays stable.
+  const onTerminalRef = useRef(onTaskTerminal);
+  useEffect(() => {
+    onTerminalRef.current = onTaskTerminal;
+  }, [onTaskTerminal]);
+
+  // Task ids whose terminal callback has already fired (fire-once guard).
+  const firedTerminalRef = useRef<Set<string>>(new Set());
 
   const upsert = useCallback(
     (
@@ -117,6 +132,26 @@ export function useSpecialistProgress(
     [],
   );
 
+  // Apply a status update and fire the terminal callback once per task.
+  const handleStatus = useCallback(
+    (
+      taskId: string,
+      agentName: string,
+      status: TaskStatus,
+      progress: string | null,
+    ) => {
+      upsert(taskId, agentName, status, progress);
+      if (
+        TERMINAL_STATUSES.has(status) &&
+        !firedTerminalRef.current.has(taskId)
+      ) {
+        firedTerminalRef.current.add(taskId);
+        onTerminalRef.current?.(taskId, status);
+      }
+    },
+    [upsert],
+  );
+
   const track = useCallback(
     (taskId: string, agentName: string) => {
       if (subsRef.current.has(taskId)) return;
@@ -124,9 +159,9 @@ export function useSpecialistProgress(
       upsert(taskId, agentName, "pending", null);
       const cleanup = subscribeToTask(taskId, {
         onSnapshot: (s: TaskSnapshot) =>
-          upsert(taskId, s.agent_name || agentName, s.status, null),
+          handleStatus(taskId, s.agent_name || agentName, s.status, null),
         onStateChange: (e: TaskEvent) =>
-          upsert(taskId, e.agent_name || agentName, e.status, e.progress),
+          handleStatus(taskId, e.agent_name || agentName, e.status, e.progress),
         onError: () => {
           /* transient; sse.ts reconnects */
         },
@@ -136,13 +171,14 @@ export function useSpecialistProgress(
       });
       subsRef.current.set(taskId, cleanup);
     },
-    [upsert],
+    [upsert, handleStatus],
   );
 
   // Reset entries and tear down all subscriptions when the thread changes or
   // the component unmounts.
   useEffect(() => {
     setEntries([]);
+    firedTerminalRef.current.clear();
     const subs = subsRef.current;
     return () => {
       for (const cleanup of subs.values()) cleanup();
