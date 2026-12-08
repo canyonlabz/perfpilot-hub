@@ -11,6 +11,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🔧 3. Files modified](#3-files-modified)
 - [🖥️ 4. CopilotKit / Web-UI AG-UI 1.0 browser-client upgrade](#4-copilotkit--web-ui-ag-ui-10-browser-client-upgrade)
 - [🔧 5. Files modified (Web-UI upgrade)](#5-files-modified-web-ui-upgrade)
+- [🎯 6. Orchestrator single-voice wait](#6-orchestrator-single-voice-wait)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -129,6 +130,24 @@ The CopilotKit runtime route (`app/api/copilotkit/route.ts`) keeps its original
 single static `POST` handler; only an inline comment was added noting it must
 stay a static route, since the `/api/:path*` rewrite would otherwise intercept
 a dynamic route and forward it to the backend.
+
+---
+
+## 🎯 6. Orchestrator single-voice wait
+
+**Branch:** `upgrade/copilotkit-1.88.0-agui-1.0.2`
+
+After delegating, the Orchestrator calls `wait_for_specialist` once and
+summarizes the specialist result in its own reply. The completion push is
+skipped for that task, so a short delegation produces one assistant summary
+on AG-UI and on A2A `SendStreamingMessage`. The wait polls on a standalone
+database connection until the task is terminal, interrupted, or the
+per-agent budget (default 60 seconds) elapses. On timeout the Orchestrator
+says the work is underway and the completion push delivers later.
+
+A2A `SendMessage` still returns after the Orchestrator names the child task
+id. The post-turn streaming wait remains only for children the in-turn wait
+did not already handle.
 
 ---
 

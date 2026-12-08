@@ -29,6 +29,20 @@ def test_briefing_names_poll_methods_and_forbids_web_ui_copy() -> None:
     assert "Do not mention the Tasks panel, CopilotKit, or the Web UI." in text
 
 
+def test_streaming_briefing_waits_once_and_send_briefing_names_get_task() -> None:
+    streaming = a2a_surface_briefing("streaming")
+    send = a2a_surface_briefing("send")
+    assert "wait_for_specialist" in streaming
+    assert "SendStreamingMessage" in streaming
+    assert "still_running" in streaming
+    assert "GetTask" in send
+    assert "SubscribeToTask" in send
+    assert "do not call wait_for_specialist" in send
+    assert "Do not mention the Tasks panel, CopilotKit, or the Web UI." in streaming
+    assert "Do not mention the Tasks panel, CopilotKit, or the Web UI." in send
+    assert "wait_for_specialist" not in a2a_surface_briefing()
+
+
 def test_prepend_puts_briefing_ahead_of_user_turn() -> None:
     messages = [{"role": "user", "content": "extract results"}]
     out = prepend_a2a_surface_briefing(messages)

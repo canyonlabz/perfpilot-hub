@@ -71,8 +71,9 @@ retries: 2
 # =============================================================================
 # Soft timeout for any single tool call the orchestrator makes against
 # its own A2A surface (port 8101). Long-running specialist work is
-# polled via `check_task_status`; this timeout governs the call to start
-# / status-check, not the duration of the underlying load test.
+# handled by `wait_for_specialist` (one bounded wait) or, on a later
+# turn, `check_task_status`. This timeout governs the call that starts
+# the delegation, not the duration of the underlying load test.
 timeout_seconds: 60
 
 # =============================================================================
@@ -121,8 +122,9 @@ pipeline:
 # =============================================================================
 # Controls the multi-turn tool-execution loop used when the orchestrator
 # runs via the A2A surface (port 8101). The loop lets the orchestrator
-# call its four tools (list_available_specialists, delegate_to_specialist,
-# check_task_status, request_human_approval) and feed results back to the
+# call its five tools (list_available_specialists, delegate_to_specialist,
+# wait_for_specialist, check_task_status, request_human_approval) and feed
+# results back to the
 # LLM until a final text reply is produced.
 #
 # The Web UI path (port 8102) is unaffected — CopilotKit manages its own
@@ -138,23 +140,24 @@ polling_max_consecutive_repeats: 25   # Higher threshold for polling tools
 # =============================================================================
 # 9. Streaming-aware task lifecycle
 # =============================================================================
-# When a request arrives via SendStreamingMessage (SSE), the A2A client
-# expects the stream to stay open until the task is fully complete. If the
-# orchestrator's LLM exits with a text reply while delegated specialist
-# tasks are still running, this setting controls whether the executor
-# holds the orchestrator task in 'running' state until all delegated work
-# reaches a terminal state (completed/failed/cancelled).
+# SendStreamingMessage keeps the parent stream open while the in-turn wait
+# runs inside the model turn. After the model returns, streaming_wait_for_specialists
+# waits only for delegated children that wait_for_specialist did not already
+# handle (no in-turn consumer, and not released by a timeout or interrupted
+# status). Children already terminal or interrupted are not waited on.
+# SendMessage does not use this loop.
 #
-# When true (default): executor waits for specialists, keeping the SSE
-#   stream open. The client sees the full lifecycle.
-# When false: executor marks the orchestrator task completed immediately
-#   after the LLM exits (original behavior). The client's SSE stream
-#   closes and must poll for specialist progress separately.
+# When true (default): the executor post-waits those unhandled children.
+# When false: the executor completes the parent as soon as the model returns.
 #
-# The polling interval (seconds) controls how often the executor checks
-# delegated task status during the wait.
+# The poll interval is shared by that post-wait and by wait_for_specialist.
+# The timeout is per target agent, with one default. Long specialists
+# (full execution, script create/fix, report generation) usually exceed
+# the default and fall back to a later completion push.
 streaming_wait_for_specialists: true
 streaming_wait_poll_interval_seconds: 5
+streaming_wait_timeout_seconds_default: 60
+streaming_wait_timeout_seconds_per_agent: {}
 
 # =============================================================================
 # 10. Specialist SSE event proxying

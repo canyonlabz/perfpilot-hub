@@ -513,3 +513,176 @@ async def test_disabled_orchestrator_does_not_ask(
         )
 
     assert called["count"] == 0
+
+
+def _streaming_config() -> dict[str, Any]:
+    return {
+        "proxy_specialist_sse": False,
+        "streaming_wait_for_specialists": True,
+        "streaming_wait_poll_interval_seconds": 5,
+    }
+
+
+async def _invoke_streaming_child(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    request_mode: str | None,
+    statuses: list[str],
+    on_turn,
+) -> dict[str, Any]:
+    """Run one orchestrator turn whose finally-drain starts one child.
+
+    ``statuses`` are returned in order by ``task_store.get_task``.
+    ``on_turn`` runs inside the model turn, before the post-turn wait.
+    """
+    from agents.orchestrator import agent as orch
+    from services import task_executor
+    from services.subscriptions import (
+        has_in_turn_consumer,
+        in_turn_wait_released,
+    )
+
+    parent_id = uuid4()
+    child_id = uuid4()
+    sleeps: list[float] = []
+    reads: list[Any] = []
+    script = list(statuses)
+
+    monkeypatch.setattr(orch, "build_orchestrator", lambda: object())
+    monkeypatch.setattr(orch, "drain_pending_executions", lambda: [child_id])
+
+    async def _close(_target: Any) -> None:
+        return None
+
+    async def _execute(_task_id: Any) -> None:
+        return None
+
+    async def _sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    async def _get_task(task_id: Any) -> Any:
+        reads.append(task_id)
+        status = script.pop(0) if script else "completed"
+        return SimpleNamespace(status=status, task_id=task_id)
+
+    async def _run(_target: Any, **kwargs: Any) -> tuple:
+        on_turn(child_id)
+        return ("The specialist finished.", "The specialist finished.", [], "text_response", None)
+
+    monkeypatch.setattr(task_executor, "_run_native_agent", _run)
+    monkeypatch.setattr(task_executor, "execute_task", _execute)
+    monkeypatch.setattr(task_executor.asyncio, "sleep", _sleep)
+    monkeypatch.setattr(task_store, "get_task", _get_task)
+    monkeypatch.setattr("core.base_agent.aclose_agent", _close)
+    monkeypatch.setattr(
+        "utils.config_loader.load_agent_config",
+        lambda name: _streaming_config(),
+    )
+    monkeypatch.setattr(
+        "core.agent_harness.load_harness_settings",
+        lambda name: SimpleNamespace(max_tool_rounds=10),
+    )
+    monkeypatch.setattr(
+        "services.helpers.token_context_window.resolve_context_budget_for_agent",
+        lambda name: _budget(),
+    )
+
+    payload: dict[str, Any] = {}
+    if request_mode is not None:
+        payload = {"metadata": {"request_mode": request_mode}}
+
+    reply, _raw, _rounds, _reason, _metrics = await task_executor._invoke_orchestrator(
+        [{"role": "user", "content": "List the Confluence spaces"}],
+        parent_id,
+        {
+            "task_id": str(parent_id),
+            "session_id": None,
+            "external_session_id": None,
+            "agent_name": "orchestrator",
+        },
+        payload=payload,
+    )
+    return {
+        "reply": reply,
+        "sleeps": sleeps,
+        "reads": reads,
+        "child_id": child_id,
+        "has_consumer": has_in_turn_consumer(child_id),
+        "released": in_turn_wait_released(child_id),
+    }
+
+
+@pytest.mark.asyncio
+async def test_streaming_skips_post_wait_when_in_turn_consumer_owns_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.subscriptions import register_in_turn_consumer
+
+    observed = await _invoke_streaming_child(
+        monkeypatch,
+        request_mode="streaming",
+        statuses=["completed"],
+        on_turn=register_in_turn_consumer,
+    )
+
+    assert observed["reply"] == "The specialist finished."
+    assert observed["sleeps"] == []
+    assert observed["reads"] == []
+    assert observed["has_consumer"] is True
+
+
+@pytest.mark.asyncio
+async def test_streaming_skips_post_wait_when_in_turn_wait_already_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.subscriptions import release_in_turn_consumer
+
+    observed = await _invoke_streaming_child(
+        monkeypatch,
+        request_mode="streaming",
+        statuses=["running"],
+        on_turn=release_in_turn_consumer,
+    )
+
+    assert observed["sleeps"] == []
+    assert observed["reads"] == []
+    assert observed["released"] is False
+
+
+@pytest.mark.asyncio
+async def test_streaming_post_wait_runs_when_model_never_waited(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed = await _invoke_streaming_child(
+        monkeypatch,
+        request_mode="streaming",
+        statuses=["running", "completed"],
+        on_turn=lambda _child_id: None,
+    )
+
+    assert observed["sleeps"] == [5.0]
+    assert observed["reads"] == [observed["child_id"], observed["child_id"]]
+
+
+@pytest.mark.asyncio
+async def test_send_message_does_not_post_wait_for_running_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agents.orchestrator.agent import get_request_mode
+
+    seen: dict[str, Any] = {}
+
+    def _on_turn(_child_id: Any) -> None:
+        seen["mode"] = get_request_mode()
+
+    observed = await _invoke_streaming_child(
+        monkeypatch,
+        request_mode="send",
+        statuses=["running"],
+        on_turn=_on_turn,
+    )
+
+    assert seen["mode"] == "send"
+    assert observed["sleeps"] == []
+    assert observed["reads"] == []
+    assert get_request_mode() is None
