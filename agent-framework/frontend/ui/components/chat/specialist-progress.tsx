@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { SpecialistProgress } from "@/lib/useSpecialistProgress";
 import type { TaskStatus } from "@/lib/types";
 
@@ -25,34 +25,30 @@ function statusLabel(status: TaskStatus): string {
   }
 }
 
-function StatusIcon({ status }: { status: TaskStatus }) {
-  if (status === "completed") return <Check className="h-3 w-3" />;
-  if (status === "failed" || status === "cancelled") return <X className="h-3 w-3" />;
-  return <Loader2 className="h-3 w-3 animate-spin" />;
-}
-
 /**
- * Inline, curated live progress for specialist tasks delegated in the active
- * thread. Shows only the agent name, a friendly status, and the latest
- * progress line — never raw task results or tool arguments.
+ * Specialist progress is now delivered directly in the chat (the orchestrator's
+ * pushed completion summary), so a visible status chip is redundant. We keep the
+ * information in the DOM as hidden HTML comments — inspectable for debugging,
+ * zero visual footprint — rather than rendering a visible chip. Comment nodes
+ * are created via document.createComment, which does not parse HTML, so there is
+ * no injection risk from agent-supplied text.
  */
 export function SpecialistProgressList({
   items,
 }: {
   items: SpecialistProgress[];
 }) {
-  if (!items.length) return null;
-  return (
-    <>
-      {items.map((it) => (
-        <div key={it.taskId} className="pp-chip-row" data-role="assistant">
-          <span className="pp-chip" title={it.progress ?? undefined}>
-            <StatusIcon status={it.status} />
-            {titleCase(it.agentName)}: {statusLabel(it.status)}
-            {it.progress ? ` — ${it.progress}` : ""}
-          </span>
-        </div>
-      ))}
-    </>
-  );
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.replaceChildren(); // clear previously rendered comment nodes
+    for (const it of items) {
+      const text = `${titleCase(it.agentName)}: ${statusLabel(it.status)}${
+        it.progress ? ` — ${it.progress}` : ""
+      }`;
+      el.appendChild(document.createComment(` INFO: ${text} `));
+    }
+  }, [items]);
+  return <span ref={ref} hidden data-specialist-progress />;
 }
