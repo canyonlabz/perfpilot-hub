@@ -20,7 +20,7 @@ Install the following before running Aspire:
 | **.NET SDK** | 10.0 | Required by Aspire 13.x and single-file AppHosts |
 | **Aspire CLI** | 13.6.0 | `irm https://aspire.dev/install.ps1 \| iex` (Windows) |
 | **Docker Desktop** | 29.x | Must be running; Aspire launches containers through Docker |
-| **Node.js** | 20.x | Required for the frontend (`AddJavaScriptApp`) |
+| **Node.js** | 25.2.1 | Only to run the UI directly with `npm run dev`; Aspire builds the frontend as a container |
 
 Verify everything is installed:
 
@@ -28,7 +28,7 @@ Verify everything is installed:
 dotnet --list-sdks        # must list a 10.x SDK
 aspire --version          # must report 13.6.0 or newer
 docker version            # must show Docker running
-node --version            # must show 20.x or newer
+node --version            # 25.2.1+ if you run the UI directly; Aspire's frontend container bundles Node
 ```
 
 Run the built-in diagnostic to catch common issues:
@@ -60,7 +60,8 @@ Resources defined in `apphost.cs` reference assets in two places:
 
 - `docker/` — Dockerfiles for every containerized resource (gateway, FastMCPs,
   Playwright MCP, PostgreSQL, agent backend).
-- `agent-framework/frontend/ui/` — Next.js frontend started via npm.
+- `agent-framework/frontend/ui/` — Next.js frontend; Aspire builds it as a
+  container from `docker/agent-frontend/Dockerfile`.
 
 ---
 

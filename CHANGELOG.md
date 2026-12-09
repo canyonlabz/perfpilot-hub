@@ -9,6 +9,10 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [💾 1. Durable native AG2 event history](#1-durable-native-ag2-event-history)
 - [✨ 2. Files created](#2-files-created)
 - [🔧 3. Files modified](#3-files-modified)
+- [🖥️ 4. CopilotKit / Web-UI AG-UI 1.0 browser-client upgrade](#4-copilotkit--web-ui-ag-ui-10-browser-client-upgrade)
+- [🔧 5. Files modified (Web-UI upgrade)](#5-files-modified-web-ui-upgrade)
+- [🎯 6. Orchestrator single-voice wait](#6-orchestrator-single-voice-wait)
+- [🔧 7. Files modified (streaming chat + single-voice wait)](#7-files-modified-streaming-chat--single-voice-wait)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -73,6 +77,92 @@ ownership from the parent thread when a read path is added later.
 
 ---
 
+## 🖥️ 4. CopilotKit / Web-UI AG-UI 1.0 browser-client upgrade
+
+**Branch:** `upgrade/copilotkit-1.88.0-agui-1.0.2`
+
+The Web UI moved off the pre-1.0 AG-UI browser client onto the AG-UI 1.0
+contract. CopilotKit (`@copilotkit/react-core`, `@copilotkit/react-ui`,
+`@copilotkit/runtime`) is pinned to exact `1.88.0`, which brings
+`@ag-ui/client 1.0.2` transitively as a single resolved copy. The pin is exact
+on purpose: `1.89.0` and later move the browser client to `1.0.5`, so pinning
+holds the app on the vetted `1.0.2` contract as a starting floor. The top-level
+`@ag-ui/client` dependency was removed so the resolved tree carries one client
+(avoiding a duplicate `HttpAgent` type and split `zod`). A Node/npm `engines`
+floor was added (`node >= 25.2.1`, `npm >= 11.6.2`).
+
+The CopilotKit runtime route (`app/api/copilotkit/route.ts`) is unchanged in
+shape: a single static `POST` route that forwards the chat request to the
+backend AG-UI mount with cookie forwarding.
+
+A known, benign console/log artifact remains: the `1.88.0` client issues a
+`GET /api/copilotkit/info` probe. `/info` is a **v2** runtime endpoint (it
+feeds agent capabilities to the v2 `useAgent` hook); this app uses the **v1**
+runtime endpoint and the v1 `useCopilotChat` hook, which do not implement or
+consume `/info`. The probe therefore does not resolve and does not affect chat,
+persistence, or delegation. Serving `/info` for real would require adopting the
+v2 runtime endpoint, which is deferred to a separate CopilotKit v2 migration.
+
+For local orchestration the frontend now runs as its container image under
+Aspire (`AddDockerfile`) instead of a host `npm run dev` process, reaching the
+agent backends by their resource DNS names. The frontend image base moved from
+`node:22-slim` to `node:25.2.1-slim`.
+
+Verified in the running container: dependency resolution (single
+`@ag-ui/client 1.0.2`), chat, thread persistence, and specialist delegation
+with real MCP tool calls. Surfacing specialist results in the chat is addressed
+in section 6 (Orchestrator single-voice wait).
+
+---
+
+## 🔧 5. Files modified (Web-UI upgrade)
+
+| File | Changes |
+|------|---------|
+| `agent-framework/frontend/ui/package.json` | CopilotKit pinned to exact `1.88.0`; removed the top-level `@ag-ui/client` (now transitive `1.0.2`); added `engines` (`node >= 25.2.1`, `npm >= 11.6.2`) |
+| `aspire/apphost.cs` | Frontend runs as its container image (`AddDockerfile`) instead of host `npm run dev`; backend URLs resolved by resource DNS name; removed the now-unused JavaScript hosting package directive |
+| `docker/agent-frontend/Dockerfile` | Base image `node:22-slim` → `node:25.2.1-slim` |
+| `docker/agent-frontend/README.md` | Base-image reference updated to `node:25.2.1-slim` |
+| `docs/aspire/aspire-setup-guide.md` | Frontend documented as containerized under Aspire; Node prerequisite note updated |
+| `package.json`, `package-lock.json` (repository root) | Removed stray non-application manifest and lockfile left by an earlier attempt |
+
+The CopilotKit runtime route (`app/api/copilotkit/route.ts`) keeps its original
+single static `POST` handler; only an inline comment was added noting it must
+stay a static route, since the `/api/:path*` rewrite would otherwise intercept
+a dynamic route and forward it to the backend.
+
+---
+
+## 🎯 6. Orchestrator single-voice wait
+
+**Branch:** `upgrade/copilotkit-1.88.0-agui-1.0.2`
+
+After delegating, the Orchestrator calls `wait_for_specialist` once and
+summarizes the specialist result in its own reply. The completion push is
+skipped for that task, so a short delegation produces one assistant summary
+on AG-UI and on A2A `SendStreamingMessage`. The wait polls on a standalone
+database connection until the task is terminal, interrupted, or the
+per-agent budget (default 60 seconds) elapses. On timeout the Orchestrator
+says the work is underway and the completion push delivers later.
+
+A2A `SendMessage` still returns after the Orchestrator names the child task
+id. The post-turn streaming wait remains only for children the in-turn wait
+did not already handle.
+
+---
+
+## 🔧 7. Files modified (streaming chat + single-voice wait)
+
+| File | Changes |
+|------|---------|
+| `agent-framework/backend/agents/orchestrator/tools/wait_for_specialist.py` | New fifth Orchestrator tool — a bounded in-turn wait for a delegated task |
+| `agent-framework/backend/agents/orchestrator/{agent.py, INSTRUCTIONS.md, config.example.yaml}` | Register and use `wait_for_specialist`; delegate → wait → summarize flow; per-agent wait timeout (default 60s) |
+| `agent-framework/backend/services/{subscriptions.py, task_executor.py}` | In-turn-consumer registry; skip the completion push when the Orchestrator summarized the result in-turn |
+| `agent-framework/frontend/ui/components/chat/chat-panel.tsx` | Specialist results surface inline in the chat; completion-summary reload fallback |
+| `agent-framework/frontend/ui/lib/useSpecialistProgress.ts`, `components/chat/specialist-progress.tsx` | Specialist-task SSE subscription; task status retained as hidden DOM comments (no visible chip) |
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -91,4 +181,4 @@ ownership from the parent thread when a read path is added later.
 
 ---
 
-*Last Updated: December 3, 2026*
+*Last Updated: December 8, 2026*

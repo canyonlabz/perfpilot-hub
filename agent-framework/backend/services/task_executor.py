@@ -22,7 +22,7 @@ implemented here:
          any prior `conversation_messages` rows tied to the task's
          A2A thread, runs one ``agent.ask`` (current user text as the
          message, earlier rows as prompt strings), then persists the
-         new user + assistant turns. The orchestrator's four delegation
+         new user + assistant turns. The orchestrator's five delegation
          tools are available; specialist delegation is in-process via
          `task_store` + `task_executor` (no HTTP hop to the A2A surface).
        - `"execution-agent"` (PBI 3.8.6): runs `_run_execution_agent()`,
@@ -57,6 +57,10 @@ from services import hitl_gates
 from services.subscriptions import (
     TaskEvent,
     broadcast as _broadcast,
+    clear_in_turn_consumer,
+    clear_in_turn_release,
+    has_in_turn_consumer,
+    in_turn_wait_released,
     register_parent_task,
     subscribe,
     unsubscribe,
@@ -287,10 +291,28 @@ async def execute_task(task_id: UUID) -> None:
     if final is not None and final.subscriber_endpoints:
         await _deliver_webhooks(final)
 
-    # ---- Push notification: inject completion message into conversation thread
-    # So the user sees the result without needing to ask "is it done?"
+    # Push the completion into the thread when no in-turn wait owns it.
+    # The Orchestrator summarizes a task it waited on; a second push would
+    # duplicate that summary. Timeout and interrupted waits release ownership
+    # so this push still delivers.
     if final is not None and final.thread_id and final.status in task_store.TERMINAL_STATUSES:
-        await _inject_completion_message(final)
+        if has_in_turn_consumer(final.task_id):
+            from utils.logging_config import log_event
+
+            log_event(
+                log.name,
+                logging.INFO,
+                "completion_injection_skipped",
+                {
+                    "task.id": str(final.task_id),
+                    "agent.name": final.agent_name,
+                },
+            )
+            clear_in_turn_consumer(final.task_id)
+        else:
+            await _inject_completion_message(final)
+            if in_turn_wait_released(final.task_id):
+                clear_in_turn_release(final.task_id)
 
 
 # =============================================================================
@@ -507,7 +529,10 @@ async def _run_orchestrator(task: task_store.AgentTask, common: dict) -> dict:
 
     from services.helpers.a2a_surface import prepend_a2a_surface_briefing
 
-    messages_for_llm = prepend_a2a_surface_briefing(messages_for_llm)
+    messages_for_llm = prepend_a2a_surface_briefing(
+        messages_for_llm,
+        _a2a_request_mode(task.payload),
+    )
 
     await _broadcast(task.task_id, TaskEvent(status="running", progress="invoking_llm", **common))
 
@@ -703,6 +728,25 @@ def _build_delegation_drain_observer(
     return _DelegationDrainObserver()
 
 
+def _a2a_request_mode(payload: Any) -> Optional[str]:
+    """Return ``send`` or ``streaming`` from an A2A payload, else ``None``.
+
+    AG-UI calls do not set this. ``None`` means the in-turn wait polls.
+    """
+    if not isinstance(payload, dict):
+        return None
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        return None
+    raw = metadata.get("request_mode")
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().lower()
+    if cleaned in ("send", "streaming"):
+        return cleaned
+    return None
+
+
 async def _invoke_orchestrator(
     messages: list[dict],
     task_id: Any,
@@ -737,7 +781,11 @@ async def _invoke_orchestrator(
     if str(framework_dir) not in sys.path:
         sys.path.insert(0, str(framework_dir))
 
-    from agents.orchestrator.agent import build_orchestrator, drain_pending_executions
+    from agents.orchestrator.agent import (
+        build_orchestrator,
+        drain_pending_executions,
+        set_request_mode,
+    )
 
     agent = await asyncio.to_thread(build_orchestrator)
     if isinstance(agent, dict):
@@ -773,6 +821,8 @@ async def _invoke_orchestrator(
         (observer,) if event_observer is None else (observer, event_observer)
     )
     user_prompt, prior_prompt = _orchestrator_turn_inputs(messages)
+    request_mode = _a2a_request_mode(payload)
+    set_request_mode(request_mode)
 
     try:
         reply_text, raw_reply, tool_rounds, exit_reason, ctx_metrics = (
@@ -790,6 +840,7 @@ async def _invoke_orchestrator(
             )
         )
     finally:
+        set_request_mode(None)
         try:
             from core.base_agent import aclose_agent
 
@@ -803,11 +854,11 @@ async def _invoke_orchestrator(
             proxy_sse_enabled=proxy_sse_enabled,
         )
 
-    # When the request arrived via SendStreamingMessage and the config
-    # enables waiting, hold the orchestrator task in 'running' until
-    # delegated specialist tasks reach a terminal state. This keeps the
-    # A2A client's SSE stream open for the full lifecycle.
-    request_mode = (payload or {}).get("metadata", {}).get("request_mode")
+    # SendStreamingMessage keeps the parent task running only for children
+    # the in-turn wait did not already handle. A consumed or released child
+    # is skipped with no extra sleep. SendMessage does not enter this loop.
+    # A2A v1.0.0 closes the stream when this parent task is terminal; it does
+    # not require the server to wait for child tasks.
     wait_enabled = bool(orch_config.get("streaming_wait_for_specialists", True))
     poll_interval = float(
         orch_config.get("streaming_wait_poll_interval_seconds", 5)
@@ -818,36 +869,52 @@ async def _invoke_orchestrator(
         and wait_enabled
         and delegated_task_ids
     ):
-        log.info(
-            "Orchestrator task %s: streaming mode — waiting for %d "
-            "delegated task(s) to reach terminal state",
-            task_id, len(delegated_task_ids),
-        )
-        await _broadcast(
-            task_id,
-            TaskEvent(
-                status="running",
-                progress="waiting_for_specialists",
-                result={"delegated_task_ids": [str(t) for t in delegated_task_ids]},
-                **common,
-            ),
-        )
+        from a2a.server.helpers.wait import SETTLED_STATUSES
 
-        remaining = set(delegated_task_ids)
-        while remaining:
-            await asyncio.sleep(poll_interval)
-            settled = set()
-            for child_id in remaining:
-                child = await task_store.get_task(child_id)
-                if child is None or child.status in task_store.TERMINAL_STATUSES:
-                    settled.add(child_id)
-            remaining -= settled
+        pending: list[UUID] = []
+        for child_id in delegated_task_ids:
+            if has_in_turn_consumer(child_id) or in_turn_wait_released(child_id):
+                continue
+            child = await task_store.get_task(child_id)
+            if child is None or child.status in SETTLED_STATUSES:
+                continue
+            pending.append(child_id)
 
-        log.info(
-            "Orchestrator task %s: all %d delegated task(s) have reached "
-            "terminal state",
-            task_id, len(delegated_task_ids),
-        )
+        if pending:
+            log.info(
+                "Orchestrator task %s: streaming mode — waiting for %d "
+                "delegated task(s) the in-turn wait did not handle",
+                task_id, len(pending),
+            )
+            await _broadcast(
+                task_id,
+                TaskEvent(
+                    status="running",
+                    progress="waiting_for_specialists",
+                    result={"delegated_task_ids": [str(t) for t in pending]},
+                    **common,
+                ),
+            )
+
+            remaining = set(pending)
+            while remaining:
+                await asyncio.sleep(poll_interval)
+                settled = set()
+                for child_id in remaining:
+                    child = await task_store.get_task(child_id)
+                    if child is None or child.status in SETTLED_STATUSES:
+                        settled.add(child_id)
+                remaining -= settled
+
+            log.info(
+                "Orchestrator task %s: %d delegated task(s) left to the "
+                "post-turn wait have settled",
+                task_id, len(pending),
+            )
+
+    for child_id in delegated_task_ids:
+        if in_turn_wait_released(child_id):
+            clear_in_turn_release(child_id)
 
     return reply_text, raw_reply, tool_rounds, exit_reason, ctx_metrics
 

@@ -1,6 +1,6 @@
 """Tests for orchestrator native tool registration.
 
-Verifies that ``build_orchestrator()`` attaches the four delegation
+Verifies that ``build_orchestrator()`` attaches the five delegation
 tools and passes the harness kwargs through to ``create_agent``.
 
 ``create_agent`` and the harness are stubbed. Tool wrapping uses the
@@ -26,7 +26,7 @@ def _harness_double() -> MagicMock:
     return harness
 
 
-def test_build_orchestrator_registers_four_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_orchestrator_registers_five_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     from agents.orchestrator import agent as orch
 
     built = MagicMock()
@@ -53,6 +53,7 @@ def test_build_orchestrator_registers_four_tools(monkeypatch: pytest.MonkeyPatch
     assert names == [
         "list_available_specialists",
         "delegate_to_specialist",
+        "wait_for_specialist",
         "check_task_status",
         "request_human_approval",
     ]

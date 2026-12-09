@@ -19,7 +19,7 @@ responses via CopilotKit.
 | 🌐 Port | `8080` |
 | 🔗 Endpoint | `http://localhost:8080/` |
 | ⚛️ Framework | Next.js (React) |
-| 🟢 Base image | `node:22-slim` |
+| 🟢 Base image | `node:25.2.1-slim` |
 | 📂 Source code | [`agent-framework/frontend/ui/`](../../agent-framework/frontend/ui/) |
 
 ---

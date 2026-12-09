@@ -5,12 +5,13 @@ Constructs a native ``ag2.Agent`` on demand from the sibling
 ``config.example.yaml``. Callers (the AG-UI bridge and the A2A task
 executor) import ``build_orchestrator()``.
 
-The factory wires four delegation tools:
+The factory wires five delegation tools:
 
 1. ``list_available_specialists()``
 2. ``delegate_to_specialist(...)``
-3. ``check_task_status(...)``
-4. ``request_human_approval(...)``
+3. ``wait_for_specialist(...)``
+4. ``check_task_status(...)``
+5. ``request_human_approval(...)``
 
 Tools are module-level functions so tests can import and exercise them
 without spinning up a model. ``delegate_to_specialist`` and
@@ -135,6 +136,9 @@ _caller_identity: dict[str, Any] = {
     # Composite environments.yaml context for the active project.
     # Stamped onto specialist payloads by delegate_to_specialist.
     "project_context": None,
+    # A2A method for this turn: "send", "streaming", or None (AG-UI waits).
+    # "send" makes wait_for_specialist return without polling.
+    "request_mode": None,
 }
 
 # Strong references to background tasks so they aren't garbage collected
@@ -185,6 +189,28 @@ def set_caller_surface(surface: Optional[str]) -> None:
         return
     cleaned = surface.strip()
     _caller_identity["surface"] = cleaned or None
+
+
+def set_request_mode(request_mode: Optional[str]) -> None:
+    """Record the A2A method for this turn.
+
+    ``send`` makes ``wait_for_specialist`` return immediately.
+    ``streaming`` and ``None`` (AG-UI) wait. Dedicated so
+    ``set_caller_identity`` stays unchanged.
+    """
+    if not request_mode or not isinstance(request_mode, str):
+        _caller_identity["request_mode"] = None
+        return
+    cleaned = request_mode.strip().lower()
+    _caller_identity["request_mode"] = cleaned or None
+
+
+def get_request_mode() -> Optional[str]:
+    """Return the current turn's A2A method, or ``None`` on AG-UI."""
+    mode = _caller_identity.get("request_mode")
+    if isinstance(mode, str) and mode:
+        return mode
+    return None
 
 
 def set_project_context(context: Optional[dict]) -> None:
@@ -271,6 +297,7 @@ def restore_caller_identity(snapshot: dict[str, Any]) -> None:
         snapshot.get("known_test_run_ids") or []
     )
     _caller_identity["surface"] = snapshot.get("surface")
+    _caller_identity["request_mode"] = snapshot.get("request_mode")
     raw_context = snapshot.get("project_context")
     _caller_identity["project_context"] = (
         dict(raw_context) if isinstance(raw_context, dict) else None
@@ -286,6 +313,7 @@ def clear_caller_identity() -> None:
     _caller_identity["test_run_id"] = None
     _caller_identity["known_test_run_ids"] = []
     _caller_identity["surface"] = None
+    _caller_identity["request_mode"] = None
     _caller_identity["project_context"] = None
     agent_project_context_var.set(None)
 
@@ -401,7 +429,7 @@ def build_orchestrator() -> Any:
 
     Instructions and the LLM provider come from the four-file definition.
     The shared harness supplies the approval gate, round cap, repeat
-    throttle, and context budget. The four delegation tools are attached
+    throttle, and context budget. The five delegation tools are attached
     after construction.
 
     Returns:
@@ -423,18 +451,20 @@ def build_orchestrator() -> Any:
         return agent
 
     _register_tools(agent)
-    log.info("%s built — 4 delegation tools", AGENT_NAME)
+    log.info("%s built — 5 delegation tools", AGENT_NAME)
     return agent
 
 
 def _register_tools(agent: Any) -> None:
-    """Register the four delegation tools on the native agent.
+    """Register the five delegation tools on the native agent.
 
     Each function is wrapped with ``ag2.tools.tool`` so the model sees
     its name, description, and parameter schema, then attached with
     ``agent.add_tool``.
     """
     from ag2.tools import tool
+
+    from agents.orchestrator.tools.wait_for_specialist import wait_for_specialist
 
     agent.add_tool(tool(
         name="list_available_specialists",
@@ -456,6 +486,19 @@ def _register_tools(agent: Any) -> None:
             "the target is enabled."
         ),
     )(delegate_to_specialist))
+
+    agent.add_tool(tool(
+        name="wait_for_specialist",
+        description=(
+            "Wait until a specialist task delegated earlier in this turn reaches "
+            "a terminal or interrupted status, or the per-agent time budget "
+            "elapses. Call once after delegate_to_specialist on AG-UI and A2A "
+            "SendStreamingMessage. Returns the task envelope on completion or "
+            "input_required, or {status: still_running} when the budget elapses. "
+            "On A2A SendMessage this returns still_running without waiting. "
+            "Do not call it in a loop."
+        ),
+    )(wait_for_specialist))
 
     agent.add_tool(tool(
         name="check_task_status",

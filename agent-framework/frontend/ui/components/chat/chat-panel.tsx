@@ -1,12 +1,21 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, FormEvent } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  FormEvent,
+} from "react";
 import { useCopilotChat } from "@copilotkit/react-core";
 import { TextMessage, Role } from "@copilotkit/runtime-client-gql";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { fetchMessages } from "@/lib/api";
 import type { Message as DbMessage } from "@/lib/types";
+import { useSpecialistProgress } from "@/lib/useSpecialistProgress";
+import { SpecialistProgressList } from "./specialist-progress";
 import { ArrowUp, Check, Mic, Plus, Square } from "lucide-react";
 
 interface ChatPanelProps {
@@ -35,6 +44,38 @@ interface HistoryMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+}
+
+// Map a /api/threads/{id}/messages payload into renderable history rows.
+// Shared by the initial load, the post-turn reload, and the completion-summary
+// capture so all three stay consistent.
+function mapDbMessages(data: { messages?: DbMessage[] }): HistoryMessage[] {
+  return (data.messages ?? [])
+    .filter((m: DbMessage) => m.role === "user" || m.role === "assistant")
+    .map((m: DbMessage) => ({
+      id: String(m.id),
+      role: m.role as "user" | "assistant",
+      content: extractText(m.content),
+    }))
+    .filter((m: HistoryMessage) => m.content.length > 0);
+}
+
+// The backend tags the orchestrator's pushed specialist-completion summary with
+// this source marker (conversation_messages.content.source).
+const COMPLETION_CALLBACK_SOURCE = "task_executor_callback";
+
+// True when the most recent message is a pushed completion summary — the signal
+// that a specialist's result has just landed in the thread.
+function endsWithCompletionSummary(data: { messages?: DbMessage[] }): boolean {
+  const messages = data.messages ?? [];
+  const last = messages[messages.length - 1];
+  return (
+    !!last &&
+    typeof last.content === "object" &&
+    last.content !== null &&
+    (last.content as Record<string, unknown>).source ===
+      COMPLETION_CALLBACK_SOURCE
+  );
 }
 
 function MessageBubble({
@@ -122,17 +163,7 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
     async function load() {
       try {
         const data = await fetchMessages(threadId!);
-        const history: HistoryMessage[] = (data.messages ?? [])
-          .filter(
-            (m: DbMessage) => m.role === "user" || m.role === "assistant"
-          )
-          .map((m: DbMessage) => ({
-            id: String(m.id),
-            role: m.role as "user" | "assistant",
-            content: extractText(m.content),
-          }))
-          .filter((m: HistoryMessage) => m.content.length > 0);
-        setHistoryMessages(history);
+        setHistoryMessages(mapDbMessages(data));
       } catch (err) {
         console.error("Failed to load thread history:", err);
       } finally {
@@ -146,31 +177,81 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
   useEffect(() => {
     if (prevLoadingRef.current && !isLoading && threadId) {
       fetchMessages(threadId).then((data) => {
-        const history: HistoryMessage[] = (data.messages ?? [])
-          .filter(
-            (m: DbMessage) => m.role === "user" || m.role === "assistant"
-          )
-          .map((m: DbMessage) => ({
-            id: String(m.id),
-            role: m.role as "user" | "assistant",
-            content: extractText(m.content),
-          }))
-          .filter((m: HistoryMessage) => m.content.length > 0);
-        setHistoryMessages(history);
+        setHistoryMessages(mapDbMessages(data));
       });
     }
     prevLoadingRef.current = isLoading;
   }, [isLoading, threadId]);
 
+  // Mirrors of the latest thread id and loading flag, read inside async
+  // retries without re-creating the callback on every render.
+  const threadIdRef = useRef(threadId);
+  useEffect(() => {
+    threadIdRef.current = threadId;
+  }, [threadId]);
+
+  const isLoadingRef = useRef(isLoading);
+  useEffect(() => {
+    isLoadingRef.current = isLoading;
+  }, [isLoading]);
+
+  // A specialist delegated earlier in this thread finishes in the background,
+  // and the orchestrator's completion summary is persisted to the thread just
+  // after the terminal event. Reload the thread to surface it live — with a
+  // bounded retry to beat that injection race — so the user never has to
+  // navigate away and back. Never mutate history mid-stream: while a turn is
+  // in flight the live messages render it, and the post-turn reload already
+  // covers the completed-during-streaming case.
+  const captureCompletionSummary = useCallback(() => {
+    if (!threadId) return;
+    const tid = threadId;
+    const deadline = Date.now() + 15000;
+    let tries = 0;
+    const maxTries = 5;
+    const run = async () => {
+      if (threadIdRef.current !== tid) return; // thread switched; abort
+      if (isLoadingRef.current) {
+        if (Date.now() < deadline) setTimeout(run, 900);
+        return; // wait out the active turn without consuming the retry budget
+      }
+      tries += 1;
+      try {
+        const data = await fetchMessages(tid);
+        if (threadIdRef.current !== tid) return;
+        setHistoryMessages(mapDbMessages(data));
+        if (endsWithCompletionSummary(data)) return; // summary surfaced
+      } catch (err) {
+        console.error(
+          "Failed to reload thread after specialist completion:",
+          err,
+        );
+      }
+      if (tries < maxTries && threadIdRef.current === tid) {
+        setTimeout(run, 900);
+      }
+    };
+    run();
+  }, [threadId]);
+
   // Always show DB history. During streaming, show all visibleMessages below.
   // After streaming completes (and DB reloads), clear live to avoid duplicates.
   const liveMessages = isLoading ? visibleMessages : [];
+
+  // Live, curated progress for specialists delegated during this thread. Fed by
+  // the existing /api/events SSE channel; renders inline below the messages.
+  // On terminal, pull in the orchestrator's persisted completion summary.
+  const specialistProgress = useSpecialistProgress(
+    threadId,
+    visibleMessages,
+    isLoading,
+    captureCompletionSummary,
+  );
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [historyMessages.length, visibleMessages.length, isLoading]);
+  }, [historyMessages.length, visibleMessages.length, isLoading, specialistProgress.length]);
 
   async function handleSend(e?: FormEvent) {
     e?.preventDefault();
@@ -216,15 +297,6 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
           />
         ))}
 
-        {historyLoaded &&
-          historyMessages.length > 0 &&
-          liveMessages.length === 0 &&
-          !isLoading && (
-            <div className="pp-divider">
-              End of history — continue the conversation below
-            </div>
-          )}
-
         {liveMessages.map((msg) => {
           if (msg.isTextMessage()) {
             return (
@@ -246,6 +318,17 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
           }
           return null;
         })}
+
+        <SpecialistProgressList items={specialistProgress} />
+
+        {historyLoaded &&
+          historyMessages.length > 0 &&
+          liveMessages.length === 0 &&
+          !isLoading && (
+            <div className="pp-divider">
+              End of history — continue the conversation below
+            </div>
+          )}
 
         {isLoading &&
           liveMessages.filter(

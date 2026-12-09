@@ -14,6 +14,12 @@ function extractToken(raw: string): string | undefined {
 
 const DEBUG = process.env.NODE_ENV !== "production";
 
+// Single CopilotKit runtime route. The App Router matches one `route.ts` per
+// URL path and exposes HTTP methods as named exports, so the handler lives
+// inline here and is exported as POST (the chat path is the only method this
+// endpoint serves). It is a static route, so it is matched ahead of the
+// `/api/:path*` rewrite in next.config.js and resolves locally instead of
+// being forwarded to the backend.
 export const POST = async (req: NextRequest) => {
   const cookie = req.headers.get("cookie") || "";
   const token = extractToken(cookie);

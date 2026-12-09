@@ -7,6 +7,8 @@ Owns the SSE-facing pub/sub surface used by the A2A and Web-UI servers:
   * ``register_parent_task`` — map specialist child → orchestrator parent
     so child events are proxied onto the parent stream
   * ``broadcast`` — push an event to a task's subscribers (and parent)
+  * in-turn consumer registry — specialist tasks the Orchestrator is
+    waiting on inside the current turn, so completion push can be skipped
 
 This module is intentionally free of agent-dispatch / webhook logic so
 both ``services.task_executor`` and ``services.specialist_agents`` can
@@ -82,6 +84,53 @@ _subscribers_lock = asyncio.Lock()
 # broadcast() can forward specialist events to parent SSE subscribers.
 # Populated by the orchestrator tool loop when draining pending children.
 _parent_task_cache: dict[UUID, UUID] = {}
+
+# Specialist tasks the Orchestrator is waiting on inside the current turn.
+# A registered id suppresses the completion push. A released id means this
+# turn already waited (timeout or interrupted) and must not be waited on
+# again after the model returns.
+_in_turn_consumers: set[UUID] = set()
+_in_turn_released: set[UUID] = set()
+
+
+def register_in_turn_consumer(task_id: UUID) -> None:
+    """Mark ``task_id`` as owned by the in-turn wait.
+
+    A later release for the same id is cleared so a new wait can take
+    ownership again.
+    """
+    _in_turn_released.discard(task_id)
+    _in_turn_consumers.add(task_id)
+
+
+def has_in_turn_consumer(task_id: UUID) -> bool:
+    """Return whether the in-turn wait still owns ``task_id``."""
+    return task_id in _in_turn_consumers
+
+
+def release_in_turn_consumer(task_id: UUID) -> None:
+    """Give up ownership so a later completion push can deliver the result.
+
+    Records that this turn already waited, so a post-turn streaming wait
+    does not block on the same task again.
+    """
+    _in_turn_consumers.discard(task_id)
+    _in_turn_released.add(task_id)
+
+
+def in_turn_wait_released(task_id: UUID) -> bool:
+    """Return whether this turn already waited and then gave up on ``task_id``."""
+    return task_id in _in_turn_released
+
+
+def clear_in_turn_consumer(task_id: UUID) -> None:
+    """Drop ownership after the completion push has been skipped."""
+    _in_turn_consumers.discard(task_id)
+
+
+def clear_in_turn_release(task_id: UUID) -> None:
+    """Drop the "already waited" flag after the post-turn decision."""
+    _in_turn_released.discard(task_id)
 
 
 async def subscribe(task_id: UUID) -> asyncio.Queue:
