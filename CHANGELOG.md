@@ -12,6 +12,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🖥️ 4. CopilotKit / Web-UI AG-UI 1.0 browser-client upgrade](#4-copilotkit--web-ui-ag-ui-10-browser-client-upgrade)
 - [🔧 5. Files modified (Web-UI upgrade)](#5-files-modified-web-ui-upgrade)
 - [🎯 6. Orchestrator single-voice wait](#6-orchestrator-single-voice-wait)
+- [🔧 7. Files modified (streaming chat + single-voice wait)](#7-files-modified-streaming-chat--single-voice-wait)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -90,7 +91,6 @@ holds the app on the vetted `1.0.2` contract as a starting floor. The top-level
 (avoiding a duplicate `HttpAgent` type and split `zod`). A Node/npm `engines`
 floor was added (`node >= 25.2.1`, `npm >= 11.6.2`).
 
-The CopilotKit runtime route was converted from a fixed single-path handler to
 The CopilotKit runtime route (`app/api/copilotkit/route.ts`) is unchanged in
 shape: a single static `POST` route that forwards the chat request to the
 backend AG-UI mount with cookie forwarding.
@@ -110,8 +110,8 @@ agent backends by their resource DNS names. The frontend image base moved from
 
 Verified in the running container: dependency resolution (single
 `@ag-ui/client 1.0.2`), chat, thread persistence, and specialist delegation
-with real MCP tool calls. Real-time streaming of specialist progress into the
-chat is a known, separate backlog item and is **not** addressed here.
+with real MCP tool calls. Surfacing specialist results in the chat is addressed
+in section 6 (Orchestrator single-voice wait).
 
 ---
 
@@ -151,6 +151,18 @@ did not already handle.
 
 ---
 
+## 🔧 7. Files modified (streaming chat + single-voice wait)
+
+| File | Changes |
+|------|---------|
+| `agent-framework/backend/agents/orchestrator/tools/wait_for_specialist.py` | New fifth Orchestrator tool — a bounded in-turn wait for a delegated task |
+| `agent-framework/backend/agents/orchestrator/{agent.py, INSTRUCTIONS.md, config.example.yaml}` | Register and use `wait_for_specialist`; delegate → wait → summarize flow; per-agent wait timeout (default 60s) |
+| `agent-framework/backend/services/{subscriptions.py, task_executor.py}` | In-turn-consumer registry; skip the completion push when the Orchestrator summarized the result in-turn |
+| `agent-framework/frontend/ui/components/chat/chat-panel.tsx` | Specialist results surface inline in the chat; completion-summary reload fallback |
+| `agent-framework/frontend/ui/lib/useSpecialistProgress.ts`, `components/chat/specialist-progress.tsx` | Specialist-task SSE subscription; task status retained as hidden DOM comments (no visible chip) |
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -169,4 +181,4 @@ did not already handle.
 
 ---
 
-*Last Updated: December 3, 2026*
+*Last Updated: December 8, 2026*

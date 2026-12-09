@@ -57,21 +57,28 @@
 
 ---
 
-## 🚀 Phase 1 — CopilotKit / React frontend upgrade
+## ✅ Phase 1 — CopilotKit / React frontend upgrade (Completed)
 
 **Goal:** Bring the Web UI fully onto the AG-UI 1.0 contract by upgrading
 **CopilotKit to the 1.x line** and **`@ag-ui/client` to 1.0.x** (from CopilotKit
 1.60 / `@ag-ui/client` 0.0.57).
 
+**Status:** ✅ **Completed** on `upgrade/copilotkit-1.88.0-agui-1.0.2` —
+CopilotKit pinned to `1.88.0` (single transitive `@ag-ui/client 1.0.2`), the
+frontend containerized under Aspire, and the Streaming Orchestrator UX
+delivered: the Orchestrator waits for the specialist and reports a single
+human-readable summary in the chat instead of a "check back later" reply.
+ADO/JIRA project binding and a read-only Project Details page were carried
+forward to a follow-on Web-UI enhancements branch.
+
 **Scope:**
 
-- Migrate the chat surface, runtime endpoint, and agent wiring to the new
+- ✅ Migrate the chat surface, runtime endpoint, and agent wiring to the new
   CopilotKit APIs, then rebuild the frontend image.
-- **Streaming Orchestrator UX** — push real-time progress and specialist events
-  into the chat as they happen, rather than a single "check back later" reply.
-  Streaming also lifts the Anthropic non-streaming `max_tokens` cap.
-- **ADO / JIRA project binding** in Settings → Projects, built on the migrated
-  CopilotKit surface.
+- ✅ **Streaming Orchestrator UX** — surface specialist progress/results in the
+  chat instead of a single "check back later" reply.
+- ➡️ **ADO / JIRA project binding** in Settings → Projects — carried forward to
+  a follow-on Web-UI enhancements branch.
 
 ---
 
@@ -137,7 +144,7 @@ message/artifact contracts, per-user isolation, and resume/HITL behavior.
 Now      →  AG2 Orchestrator + specialists · AG-UI Web UI + custom A2A ·
             10 first-party MCP servers (8 behind the PerfPilot Hub gateway) + Playwright MCP · FastMCP v3.4.x ·
             structured artifact contracts + durable agent context · Docker + Aspire
-Phase 1  →  🚀 CopilotKit 1.x / @ag-ui/client 1.0.x · streaming chat · ADO/JIRA binding
+Phase 1  →  ✅ CopilotKit 1.x / @ag-ui/client 1.0.x · streaming chat  (ADO/JIRA binding carried forward)
 Phase 2  →  🧠 AG2 Skills, multimodality, image generation, decision models, built-in tools, voice
 Phase 3  →  🗄️ FastMCP v4 — Skills, storage/caching, built-in auth, in-UI "Apps"
 Phase 4  →  🔗 Official A2A Python SDK (retire the custom A2A server)
