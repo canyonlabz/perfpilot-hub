@@ -322,7 +322,8 @@ async def _run_execution_agent(task: task_store.AgentTask, common: dict) -> dict
 
     `tool_result` semantics:
       - On valid dispatch + successful tool execution: the tool's own
-        documented return shape (see INSTRUCTIONS.md §3.1 / §3.2 / §6).
+        documented return shape (see INSTRUCTIONS.md §3.1 / §3.2, and
+        ``_new_extraction_result`` in the execution-agent module).
       - On invalid payload (missing `tool`, unknown `tool`, malformed
         `args`): a `{"ok": False, "error": {"type": ..., "message": ...}}`
         dict mirroring the agent-tool error convention.

@@ -210,9 +210,9 @@ def _register_tools(agent: Any) -> None:
     agent.add_tool(tool(
         name="extract_test_run_artifacts",
         description=(
-            "Execute the 6-step BlazeMeter extractor recipe (see INSTRUCTIONS.md "
-            "§4) against a completed run and return the canonical Return Format "
-            "JSON. Steps 1-3 (get_run_results / get_artifacts_path / "
+            "Execute the 6-step BlazeMeter extractor recipe against a completed "
+            "run and return one result dict (status, kpis, steps, validation, "
+            "sessions_id, artifacts_path). Steps 1-3 (get_run_results / get_artifacts_path / "
             "process_session_artifacts) are CRITICAL: any failure short-circuits "
             "the recipe and returns status='failed'. Steps 4-6 "
             "(get_public_report / get_aggregate_report / analyze_jmeter_log) are "
@@ -761,9 +761,10 @@ async def _wait_for_completion_with_client(
 _BLAZEMETER_STEP_MAX_ATTEMPTS = 3
 _BLAZEMETER_STEP_RETRY_DELAY_SECONDS = 5.0  # Per project rule: 5-10s between retries
 
-# Step labels (used as keys in the canonical Return Format JSON's `steps`
+# Step labels (used as keys in the extraction result's `steps`
 # block AND in `_mark_remaining_steps_skipped` for short-circuit aborts).
-# Order is significant: matches the §4 recipe order in INSTRUCTIONS.md.
+# Order is significant: matches the recipe order in the post-test-results
+# skill reference (.agents/skills/post-test-results/references/results-collection.md).
 _RECIPE_STEPS: tuple[str, ...] = (
     "get_run_results",
     "get_artifacts_path",
@@ -806,9 +807,9 @@ async def extract_test_run_artifacts(
 ) -> dict:
     """Execute the 6-step BlazeMeter extractor recipe over MCP tools.
 
-    Returns the canonical Return Format JSON documented in
-    `INSTRUCTIONS.md` §6, populated step-by-step from the responses of
-    six underlying MCP tools:
+    Returns the extraction result dict built by `_new_extraction_result`,
+    populated step-by-step from the responses of six underlying MCP tools
+    (described in `.agents/skills/post-test-results/references/results-collection.md`):
 
       Step 1 (CRITICAL): `blazemeter_get_run_results(run_id=test_run_id)`
         -> captures `start_time`, `end_time`, `sessionsId`.
@@ -824,7 +825,7 @@ async def extract_test_run_artifacts(
       Step 6 (IMPORTANT): `jmeter_analyze_jmeter_log(test_run_id, log_source="blazemeter")`
         -> writes error-analysis files for analysis-agent's attribution pass.
 
-    **Severity model (INSTRUCTIONS.md §7.1):**
+    **Severity model:**
       - Any CRITICAL step failing short-circuits the recipe and returns
         `status: "failed"`; remaining steps are marked `"skipped"`.
       - IMPORTANT step failures are recorded on the step but the recipe
@@ -849,7 +850,7 @@ async def extract_test_run_artifacts(
         test_name: Optional informational label, logged in `notes`.
 
     Returns:
-        The canonical Return Format JSON dict (see INSTRUCTIONS.md §6).
+        The extraction result dict (see `_new_extraction_result`).
         Always returns a dict; NEVER raises for tool-side failures.
     """
     test_run_id = (test_run_id or "").strip()
@@ -907,7 +908,7 @@ async def _extract_test_run_artifacts_with_client(
             the task executor to broadcast SSE events.
 
     Returns:
-        The canonical Return Format JSON dict (see INSTRUCTIONS.md §6).
+        The extraction result dict (see `_new_extraction_result`).
     """
     result = _new_extraction_result(test_run_id)
     notes: list[str] = []
@@ -1040,7 +1041,7 @@ async def _extract_test_run_artifacts_with_client(
     elif s3_status == "partial":
         # Soft success: CRITICAL gate passes, but the sub-step retains
         # "partial" to surface the degraded outcome. Spec line 377 allows
-        # this; the §6 status-driving rule treats CRITICAL steps as
+        # this; the status-driving rule treats CRITICAL steps as
         # success-or-not (binary), so we still proceed to Step 4.
         result["steps"]["process_session_artifacts"] = {
             "status": "partial",
@@ -1210,7 +1211,7 @@ async def _extract_test_run_artifacts_with_client(
 # =============================================================================
 
 def _new_extraction_result(test_run_id: str) -> dict:
-    """Build the canonical Return Format JSON skeleton (INSTRUCTIONS.md §6).
+    """Build the extraction result skeleton returned by `extract_test_run_artifacts`.
 
     Every field present from the start so consumers don't have to defend
     against missing keys; concrete values overwrite the defaults as each
@@ -1273,7 +1274,7 @@ def _finalize_critical_failure(
 ) -> dict:
     """Mark all steps after `after_step` as skipped and return status='failed'.
 
-    Called when a CRITICAL step (1, 2, or 3) fails. Per the §7.1 severity
+    Called when a CRITICAL step (1, 2, or 3) fails. Per the severity
     model, the recipe aborts immediately and downstream steps are
     explicitly marked `"skipped"` (not `"failed"`) to distinguish "we
     didn't try" from "we tried and it failed".
@@ -1290,7 +1291,7 @@ def _finalize_critical_failure(
 def _build_validation_block(steps: dict, sessions_id: list) -> dict:
     """Derive expected-file-presence from MCP-reported step statuses.
 
-    NEVER inspects the filesystem (INSTRUCTIONS.md §9.6 prohibits it).
+    NEVER inspects the filesystem (INSTRUCTIONS.md §8 prohibits it).
     A file is marked `true` iff the responsible step's status indicates
     the MCP wrote it -- "success" or "partial" both count for Step 3
     (whose `partial` means SOME load-generator artifacts exist).
