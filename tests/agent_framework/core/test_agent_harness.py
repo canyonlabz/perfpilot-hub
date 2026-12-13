@@ -351,6 +351,72 @@ async def test_trace_records_on_raised_exception_then_reraises(monkeypatch):
     assert json.loads(rows[0]["result"])["ok"] is False
 
 
+def _capture_skill_logs(monkeypatch) -> list[dict]:
+    events: list[dict] = []
+
+    def _capture(name, level, body, attributes=None):
+        events.append(
+            {"name": name, "level": level, "body": body, "attributes": dict(attributes or {})}
+        )
+
+    monkeypatch.setattr(ah, "log_event", _capture)
+    return events
+
+
+async def test_skill_load_logs_agent_and_success(monkeypatch):
+    rows = _capture_traces(monkeypatch)
+    events = _capture_skill_logs(monkeypatch)
+    ctx = _StubContext(variables={"task_id": uuid4()})
+    event = _tool_event("load_skill", {"name": "post-test-results"})
+    mw = ToolTraceMiddleware(event, ctx, agent_name="execution-agent")
+    skill_body = "full skill instructions that must not be logged"
+
+    async def _next(ev, context):
+        return _result_event(skill_body)
+
+    await mw.on_tool_execution(_next, event, ctx)
+    assert len(rows) == 1
+    assert len(events) == 1
+    assert events[0]["body"] == "skill_loaded"
+    assert events[0]["attributes"] == {
+        "agent.name": "execution-agent",
+        "skill.name": "post-test-results",
+        "skill.loaded": True,
+    }
+    assert skill_body not in str(events[0])
+
+
+async def test_skill_load_logs_failure(monkeypatch):
+    _capture_traces(monkeypatch)
+    events = _capture_skill_logs(monkeypatch)
+    ctx = _StubContext(variables={"task_id": uuid4()})
+    event = _tool_event("load_skill", {"name": "missing-skill"})
+    mw = ToolTraceMiddleware(event, ctx, agent_name="execution-agent")
+
+    async def _next(ev, context):
+        raise RuntimeError("skill missing")
+
+    with pytest.raises(RuntimeError):
+        await mw.on_tool_execution(_next, event, ctx)
+    assert events[0]["attributes"]["skill.loaded"] is False
+    assert events[0]["attributes"]["agent.name"] == "execution-agent"
+    assert "skill missing" not in str(events[0])
+
+
+async def test_other_tools_do_not_log_skill_load(monkeypatch):
+    _capture_traces(monkeypatch)
+    events = _capture_skill_logs(monkeypatch)
+    ctx = _StubContext(variables={"task_id": uuid4()})
+    event = _tool_event("extract_test_run_artifacts", {"test_run_id": "1"})
+    mw = ToolTraceMiddleware(event, ctx, agent_name="execution-agent")
+
+    async def _next(ev, context):
+        return _result_event('{"ok": true}')
+
+    await mw.on_tool_execution(_next, event, ctx)
+    assert events == []
+
+
 async def test_trace_skips_persistence_without_task_id(monkeypatch):
     rows = _capture_traces(monkeypatch)
     ctx = _StubContext(variables={})  # no task_id run variable

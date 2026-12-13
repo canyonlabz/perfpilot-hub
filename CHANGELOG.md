@@ -13,6 +13,8 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🔧 5. Files modified (Web-UI upgrade)](#5-files-modified-web-ui-upgrade)
 - [🎯 6. Orchestrator single-voice wait](#6-orchestrator-single-voice-wait)
 - [🔧 7. Files modified (streaming chat + single-voice wait)](#7-files-modified-streaming-chat--single-voice-wait)
+- [💬 8. Longer specialist completion summaries](#8-longer-specialist-completion-summaries)
+- [📋 9. Skill-load log](#9-skill-load-log)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -163,6 +165,37 @@ did not already handle.
 
 ---
 
+## 💬 8. Longer specialist completion summaries
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+The message injected into the conversation when a specialist task
+completes now keeps up to 2,500 characters of the specialist reply
+(previously 1,000). A post-test summary with KPIs and a report URL was
+being cut mid-sentence.
+
+| File | Changes |
+|------|---------|
+| `agent-framework/backend/services/task_executor.py` | Completion-summary cap raised to 2,500 characters |
+| `tests/agent_framework/services/test_completion_summary_enrichment.py` | Truncation test follows the new cap |
+
+---
+
+## 📋 9. Skill-load log
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+When an agent calls `load_skill`, the server log now records the agent
+name, the skill name, and whether the load succeeded. The skill text is
+not logged.
+
+| File | Changes |
+|------|---------|
+| `agent-framework/backend/core/agent_harness.py` | `skill_loaded` event on `load_skill` |
+| `tests/agent_framework/core/test_agent_harness.py` | Success, failure, and other-tool cases |
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -181,4 +214,4 @@ did not already handle.
 
 ---
 
-*Last Updated: December 8, 2026*
+*Last Updated: December 13, 2026*
