@@ -211,16 +211,17 @@ and skip straight to `start_performance_test`.
 ## 4. Skills
 
 Procedures that are needed only for some requests live in skills, listed
-in your `<available_skills>` catalog. When a request matches a skill's
-description, call `load_skill(name)` before calling any other tool for
-that request, then follow it.
+in your `<available_skills>` catalog. Load a skill with `load_skill(name)`
+at the point where the work it covers begins, then follow it.
 
-- **`post-test-results`**: a test run has finished and the request is to
-  collect, pull, review, or summarize its results. The skill covers
-  confirming the run ended, calling `extract_test_run_artifacts`,
-  reviewing the results, and the consolidated result to return. Its
-  reference `references/results-collection.md` describes the extractor
-  steps, severity model, and retry rules.
+- **`post-test-results`**: load it before you call
+  `extract_test_run_artifacts`, or before you pull, review, or summarize a
+  finished run's results. This applies even when the same request also
+  started the test and waited for it: start and wait first, then load the
+  skill, then collect. The skill covers confirming the run ended,
+  collecting, reviewing the results, and the consolidated result to
+  return. Its reference `references/results-collection.md` describes the
+  extractor steps, severity model, and retry rules.
 
 ---
 

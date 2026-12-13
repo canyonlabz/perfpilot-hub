@@ -212,7 +212,8 @@ def _register_tools(agent: Any) -> None:
         description=(
             "Execute the 6-step BlazeMeter extractor recipe against a completed "
             "run and return one result dict (status, kpis, steps, validation, "
-            "sessions_id, artifacts_path). Steps 1-3 (get_run_results / get_artifacts_path / "
+            "sessions_id, artifacts_path). Before calling this tool, load the "
+            "post-test-results skill with load_skill and follow it. Steps 1-3 (get_run_results / get_artifacts_path / "
             "process_session_artifacts) are CRITICAL: any failure short-circuits "
             "the recipe and returns status='failed'. Steps 4-6 "
             "(get_public_report / get_aggregate_report / analyze_jmeter_log) are "

@@ -1,12 +1,13 @@
 ---
 name: post-test-results
 description: >-
-  Use after a performance test run has finished, when asked to collect, pull,
-  review, or summarize that run's results (for example "run 12345 finished,
-  collect and review the results"). Guides collecting the results and
-  artifacts, reviewing run validity, KPIs, and JMeter log findings, and
-  returning one consolidated result to the orchestrator. Not for starting,
-  provisioning, or polling a test.
+  Load before collecting or reviewing a finished performance test run's
+  results: before calling extract_test_run_artifacts, or when asked to pull,
+  review, or summarize a run's results. This includes the end of a request
+  that also started the test and waited for it to finish. Guides confirming
+  the run ended, collecting results and artifacts, reviewing run validity,
+  KPIs, and JMeter log findings, and returning one consolidated result to the
+  orchestrator.
 ---
 
 # Post-test results
@@ -19,7 +20,9 @@ The run id you receive is the `test_run_id`. Use it verbatim.
 
 ## 1. Confirm the run has finished
 
-Call `blazemeter_check_test_status(run_id=<test_run_id>)`.
+If `wait_for_completion` already returned `ENDED` for this run in this
+request, the run is confirmed; go to step 2. Otherwise call
+`blazemeter_check_test_status(run_id=<test_run_id>)`.
 
 - `ENDED`: continue.
 - Any other status: stop. Report the current status and that results cannot
@@ -88,7 +91,7 @@ costs downstream:
 
 ## 4. Return one consolidated result
 
-Keep it short and in this order:
+Return only these six items, short, in this order:
 
 1. **Verdict**, exactly one of:
    - `clean`: collection `success`, error rate 0, and no log issues.
