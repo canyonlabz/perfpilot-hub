@@ -43,7 +43,22 @@ aggregate report, JMeter log analysis) and returns one result with `status`,
 - If `status` is `partial` or `failed`, read `references/results-collection.md`
   for what each step means. You may re-run one failed BlazeMeter step once
   (for example `blazemeter_process_session_artifacts` with the `sessions_id`
-  from the result). Never re-run `jmeter_analyze_jmeter_log`.
+  from the result). Never retry a failed log analysis; it is code-based and
+  a retry returns the same result.
+
+**Log analysis covers two sources.** `jmeter_analyze_jmeter_log` reads one
+log folder per call, and the two sources give different results:
+
+- `log_source="blazemeter"`: the JMeter logs from this run's BlazeMeter load
+  generators. `extract_test_run_artifacts` already runs this one; its result
+  is in `steps.analyze_jmeter_log`.
+- `log_source="jmeter"`: the logs from a local JMeter run stored under the
+  same `test_run_id`.
+
+Analyze both unless the request names only one: after the extraction, call
+`jmeter_analyze_jmeter_log(test_run_id=<test_run_id>, log_source="jmeter")`.
+A `NO_LOGS` result means that source has no logs for this run. Report it as
+such, not as a failure.
 
 ## 3. Review the results
 
@@ -73,9 +88,15 @@ available.
 
 **JMeter log findings**
 
-- `steps.analyze_jmeter_log.log_analysis_status` (`OK`, `NO_LOGS`, `ERROR`) and
-  `steps.analyze_jmeter_log.total_issues`.
-- `NO_LOGS` or `ERROR` means there is no error attribution for this run.
+Report each source on its own line. Do not add the counts together; the
+sources cover different logs.
+
+- BlazeMeter logs: `steps.analyze_jmeter_log.log_analysis_status` (`OK`,
+  `NO_LOGS`, `ERROR`) and `steps.analyze_jmeter_log.total_issues`.
+- Local JMeter logs, when analyzed: `status`, `total_issues`, and the
+  severity counts in `message` from that call.
+- `NO_LOGS` or `ERROR` on the BlazeMeter source means there is no error
+  attribution for the load test itself.
 
 **Collection gaps**
 
@@ -94,13 +115,15 @@ costs downstream:
 Return only these six items, short, in this order:
 
 1. **Verdict**, exactly one of:
-   - `clean`: collection `success`, error rate 0, and no log issues.
+   - `clean`: collection `success`, error rate 0, and no log issues in any
+     source analyzed.
    - `issues found`: results collected, but there are errors, log issues, or
      the collection was `partial`.
    - `no usable results`: collection `failed`, or zero samples.
 2. **Key numbers**: test name, duration, max users, samples, error rate,
    average, median, and P90 response time, throughput.
-3. **Log findings**: log analysis status and issue count.
+3. **Log findings**: status and issue count for each source analyzed
+   (BlazeMeter, local JMeter).
 4. **Collection gaps**: failed or skipped steps and their downstream impact.
    Write "none" when there are none.
 5. **Links**: the public report URL (`steps.get_public_report.public_url`) and

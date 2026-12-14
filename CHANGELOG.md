@@ -15,6 +15,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🔧 7. Files modified (streaming chat + single-voice wait)](#7-files-modified-streaming-chat--single-voice-wait)
 - [💬 8. Longer specialist completion summaries](#8-longer-specialist-completion-summaries)
 - [📋 9. Skill-load log](#9-skill-load-log)
+- [🧩 10. Skills for the remaining agents](#10-skills-for-the-remaining-agents)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -193,6 +194,45 @@ not logged.
 |------|---------|
 | `agent-framework/backend/core/agent_harness.py` | `skill_loaded` event on `load_skill` |
 | `tests/agent_framework/core/test_agent_harness.py` | Success, failure, and other-tool cases |
+
+---
+
+## 🧩 10. Skills for the remaining agents
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+Analysis, monitoring, reporting, the orchestrator, and the script-agent
+now load procedures on demand the same way the execution-agent loads
+`post-test-results`. Each agent's `INSTRUCTIONS.md` keeps identity and
+guardrails and names the skill to load. Notifications-agent is unchanged.
+
+| Agent | Skills |
+|------|---------|
+| analysis-agent | `analyze-collected-results` |
+| monitoring-agent | `collect-datadog-metrics` |
+| reporting-agent | `generate-performance-report`, `revise-performance-report`, `compare-test-runs` |
+| orchestrator | `route-test-pipeline` |
+| script-agent | `capture-browser-flow`, `convert-har`, `convert-openapi`, `publish-and-smoke`, `debug-jmeter-script` |
+
+Analysis and monitoring `max_tool_rounds` is 12 so a skill load plus the
+procedure still fits.
+
+- **Stage-based routing.** `route-test-pipeline` handles any slice of the
+  lifecycle (for example "analyze run X" or "retest and review") as well
+  as a full run. It delegates only the requested stages, summarizes each
+  result as it completes, and distinguishes interactive sessions (stop
+  for report review) from autonomous A2A runs.
+- **Results collection goes to the execution-agent in plain language**,
+  so it loads `post-test-results` and returns its review. Provision,
+  start, and wait still use composite `tool` dispatch; the wait passes a
+  600-second timeout.
+- **`post-test-results` analyzes both log sources**: the BlazeMeter load
+  generators' JMeter logs and any local JMeter run logs, reported
+  separately because they cover different runs.
+- **Local smoke tests** poll live JMeter status, stop at the first
+  failing sampler, and analyze logs with `log_source="jmeter"`.
+  `debug-jmeter-script` stays on the script-agent until
+  `script-repair-agent` exists.
 
 ---
 
