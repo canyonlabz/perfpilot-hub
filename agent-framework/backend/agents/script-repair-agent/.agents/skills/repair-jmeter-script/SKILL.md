@@ -3,9 +3,9 @@ name: repair-jmeter-script
 description: >-
   Load before repairing an existing JMeter script that failed its smoke
   test: correlation, header, data, and sampler fixes on a JMX that already
-  exists. Covers the smoke-to-first-failure loop, PerfMemory lookups and
-  records, and the result to return. Requires the framework test_run_id
-  and the JMX.
+  exists. Covers the smoke-to-first-failure loop, a PerfMemory search
+  of that failure against past issues, and the result to return.
+  Requires the framework test_run_id and the JMX.
 ---
 
 # Repair a JMeter script
@@ -67,9 +67,22 @@ A clean smoke reached `COMPLETE` with `metrics.total_samples` above 0 and
    `environment_issue`, `test_data_issue`, `authentication_issue`, or
    `needs_investigation`.
 3. **Stop when clean.**
-4. **Look for a known fix.** Call `perfmemory_find_similar_attempts` with
-   the symptom (failing samplers, error counts, log analysis summary) and
-   `system_under_test`. A validated match is the first change to try.
+4. **Search past issues for this failure.** PerfMemory is how you look
+   up issues that already happened, and the fix that cleared each one.
+   Search only after this iteration's smoke has named the failure. Call
+   `perfmemory_find_similar_attempts` with `system_under_test` and a
+   `symptom_text` that states the failing sampler, the error text, and
+   the response code when you have it. A past fix applies when it is the
+   same kind of failure on this application, for example the same login
+   sampler missing the same token. Do not copy a fix onto a different
+   sampler because a word in the error matched.
+   - `apply_known_fix`: apply that match's recorded fix as this
+     iteration's one change, and pass its `attempt_id` as
+     `matched_attempt_id` when you record the attempt.
+   - `review_suggestions`: use a suggestion only when it names this
+     sampler and this error. Otherwise treat it as `no_match`.
+   - `no_match`: diagnose from the failing sampler, the log summary, and
+     the script outline, then make one new change.
 5. **Change one thing.** Apply a single fix with
    `jmeter_edit_jmeter_component` or `jmeter_add_jmeter_component`, using
    arguments from that tool's schema.

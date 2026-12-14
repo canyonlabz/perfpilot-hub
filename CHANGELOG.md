@@ -249,7 +249,7 @@ result returns to the script-agent's reply. The orchestrator and chat are
 not blocked; the script-agent task stays running until the repair ends.
 
 - **New agent folder** `agents/script-repair-agent/` with the four-file
-  pattern, `jmeter` and `perfmemory` gateway tools, and an 80-round cap.
+  pattern, `jmeter` and `perfmemory` gateway tools, and a 100-round cap.
   It is not in `KNOWN_AGENTS`, so the orchestrator cannot list or
   delegate to it.
 - **Skill moved and renamed:** the script-agent's `debug-jmeter-script`

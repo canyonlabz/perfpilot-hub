@@ -18,9 +18,10 @@ MCP collaboration (auto-discovered at build time):
    Idempotent branch create; per-request token supported for the
    Web UI encrypted-session path.
 
-3. PerfMemory MCP (via gateway, ``perfmemory_*``) — Similar-issue
-   lookup and cross-project pattern discovery during generation. Debug
-   session storage belongs to the script-repair-agent.
+3. PerfMemory MCP (via gateway, ``perfmemory_*``) — Past issues and
+   the fixes that cleared them. The script-repair-agent searches with
+   the failing sampler and error, then records the attempt. This agent
+   does not open its own debug session.
 
 4. Playwright MCP (direct connection, ``browser_*``) — Browser
    automation for live network capture driven by test specification

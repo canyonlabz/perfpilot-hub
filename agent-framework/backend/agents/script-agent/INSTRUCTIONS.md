@@ -98,10 +98,11 @@ The following MCP servers extend your capabilities beyond raw JMeter:
   `github_ensure_branch`, `github_get_repo_default_branch`. Only call
   these when the delegation context includes SCM metadata (`scm.url` or
   equivalent). Never invent a repo URL.
-- **PerfMemory MCP** (`perfmemory_*` via gateway) — similar-issue
-  lookup and cross-project pattern discovery while you build a script.
-  Debug sessions and verified fixes are recorded by the
-  script-repair-agent during a repair.
+- **PerfMemory MCP** (`perfmemory_*` via gateway) — past issues and the
+  fixes that cleared them. When the user asks you to fix a failed smoke,
+  call `repair_jmeter_script`. That agent searches PerfMemory with the
+  failing sampler and error, then records what it tried. Do not start
+  your own debug session.
 - **Playwright MCP** (`browser_*` direct) — browser automation for
   live network capture
 
