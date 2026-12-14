@@ -16,6 +16,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [💬 8. Longer specialist completion summaries](#8-longer-specialist-completion-summaries)
 - [📋 9. Skill-load log](#9-skill-load-log)
 - [🧩 10. Skills for the remaining agents](#10-skills-for-the-remaining-agents)
+- [🛠️ 11. Script repair subagent](#11-script-repair-subagent)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -233,6 +234,40 @@ procedure still fits.
   failing sampler, and analyze logs with `log_source="jmeter"`.
   `debug-jmeter-script` stays on the script-agent until
   `script-repair-agent` exists.
+
+---
+
+## 🛠️ 11. Script repair subagent
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+Script repairs after a failed smoke test now run in a dedicated
+`script-repair-agent`, which the script-agent invokes as an AG2 subagent
+tool (`Agent.as_tool`, the AG2 1.4-compatible replacement for
+`TaskConfig`). The repair runs inside the script-agent's task, so its
+result returns to the script-agent's reply. The orchestrator and chat are
+not blocked; the script-agent task stays running until the repair ends.
+
+- **New agent folder** `agents/script-repair-agent/` with the four-file
+  pattern, `jmeter` and `perfmemory` gateway tools, and an 80-round cap.
+  It is not in `KNOWN_AGENTS`, so the orchestrator cannot list or
+  delegate to it.
+- **Skill moved and renamed:** the script-agent's `debug-jmeter-script`
+  is now `repair-jmeter-script` on the repair agent. It includes the
+  smoke-to-first-failure loop, PerfMemory session and attempt records,
+  and verifies only fixes a clean smoke proved.
+- **Script-agent tool** `repair_jmeter_script`, called only when the user
+  asks for a fix. The subagent reuses the script-agent's model config,
+  so the existing end-of-task close releases it. If the repair agent
+  cannot be built, the script-agent runs without the tool.
+
+| File | Change |
+|------|--------|
+| `agents/script-repair-agent/*` | New agent: factory, prompt, card, config, `repair-jmeter-script` skill |
+| `agents/script-agent/agent.py` | Registers the subagent tool |
+| `agents/script-agent/INSTRUCTIONS.md` | Repairs section; removed the debug skill |
+| `agents/script-agent/.agents/skills/publish-and-smoke/SKILL.md` | Points at the repair tool |
+| `agent-framework/backend/README.md` | Agent skills folder and the repair subagent |
 
 ---
 

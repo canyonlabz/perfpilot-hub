@@ -1,0 +1,63 @@
+# Script Repair Agent - Per-Agent Configuration
+# -----------------------------------------------
+# Committed reference file. The loader in `core/base_agent.py` walks:
+#
+#   1. `agents/script-repair-agent/config.yaml`         (gitignored, operator override)
+#   2. `agents/script-repair-agent/config.example.yaml` (this file - committed default)
+#
+# This agent runs as an AG2 subagent of the script-agent. It is not in
+# `KNOWN_AGENTS`, so the orchestrator cannot list or delegate to it.
+#
+# Sections:
+#   1. llm_provider     - per-agent LLM override
+#   2. mcp_tools        - gateway namespace allowlist (jmeter, perfmemory)
+#   3. max_tool_rounds  - multi-turn loop safety valve
+#   4. a2a              - A2A discovery metadata
+
+# =============================================================================
+# 1. LLM provider override
+# =============================================================================
+# The script-agent passes its own model config when it builds this agent,
+# so this block is used only when the agent is built on its own.
+#
+# llm_provider:
+#   provider: openai
+#   llm_model: gpt-5-mini
+#   temperature: 0.2
+
+# =============================================================================
+# 2. MCP namespace allowlist (gateway-mcp tools)
+# =============================================================================
+# - `jmeter`     — smoke runs, live status, log analysis, script structure,
+#                  component edits.
+# - `perfmemory` — debug sessions, similar-issue search, attempt records.
+mcp_tools:
+  allowed_namespaces:
+    - jmeter
+    - perfmemory
+
+# =============================================================================
+# 3. Multi-turn loop engineering
+# =============================================================================
+# A repair is up to four smoke-and-fix iterations. Each one polls live
+# status several times and makes PerfMemory and edit calls, plus the skill
+# load, so the round cap is above the script-agent's 50.
+max_tool_rounds: 80
+max_consecutive_repeats: 5
+
+# Status polling repeats by design; see the script-agent config.
+polling_tools:
+  - jmeter_get_jmeter_run_status
+polling_max_consecutive_repeats: 30
+
+# =============================================================================
+# 4. A2A discovery metadata
+# =============================================================================
+a2a:
+  display_name: "PerfPilot Script Repair Agent"
+  description: "Repairs an existing JMeter script after a failed smoke test: smoke to the first failing sampler, one fix per iteration, PerfMemory lookups and records. Runs as a subagent of the script-agent."
+  tags:
+    - script
+    - jmeter
+    - repair
+    - perfmemory

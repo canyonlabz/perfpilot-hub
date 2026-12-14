@@ -65,6 +65,10 @@ Contains one subfolder for each AI agent. Every agent follows a consistent **fou
 
 This pattern makes every agent self-contained and easy to understand at a glance. Adding a new specialist means creating a new folder with these four files.
 
+An agent folder can also hold a `.agents/skills/` directory. Each skill there is a `SKILL.md` procedure that the agent loads on demand, so `INSTRUCTIONS.md` stays focused on identity and guardrails.
+
+`script-repair-agent/` uses the same pattern but is not a specialist the orchestrator can reach: it is not listed in `KNOWN_AGENTS`. The script-agent runs it as an AG2 subagent tool (`repair_jmeter_script`) when a user asks for a script fix after a failed smoke test.
+
 ### `config/`
 
 Global configuration files that apply across all agents. This includes the default LLM provider settings, the per-agent enable/disable map, and shared runtime tunables. Individual agents can override these defaults in their own `config.yaml`.

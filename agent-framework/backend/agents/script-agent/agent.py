@@ -2,8 +2,9 @@
 
 The script-agent owns the JMeter-script lifecycle: convert
 HAR/Swagger/Playwright captures to JMX, edit and analyze scripts,
-run smoke tests, publish scripts to version control, and iteratively
-debug with PerfMemory integration.
+run smoke tests, and publish scripts to version control. Repairs after a
+failed smoke run in the script-repair-agent, which this agent invokes as
+an AG2 subagent tool (``repair_jmeter_script``).
 
 MCP collaboration (auto-discovered at build time):
 
@@ -18,8 +19,8 @@ MCP collaboration (auto-discovered at build time):
    Web UI encrypted-session path.
 
 3. PerfMemory MCP (via gateway, ``perfmemory_*``) — Similar-issue
-   lookup, cross-project pattern discovery, debug session storage.
-   Used during the iterative debug-fix loop.
+   lookup and cross-project pattern discovery during generation. Debug
+   session storage belongs to the script-repair-agent.
 
 4. Playwright MCP (direct connection, ``browser_*``) — Browser
    automation for live network capture driven by test specification
@@ -44,6 +45,20 @@ _AGENT_DIR = pathlib.Path(__file__).resolve().parent
 
 GATEWAY_MCP_NAMESPACES = ["jmeter", "github", "perfmemory"]
 PLAYWRIGHT_MCP_NAMESPACE = ["browser"]
+
+REPAIR_AGENT_FOLDER = "script-repair-agent"
+REPAIR_TOOL_NAME = "repair_jmeter_script"
+_REPAIR_TOOL_DESCRIPTION = (
+    "Repair an existing JMeter script that failed its smoke test. Runs the "
+    "script-repair-agent as a subagent: smoke to the first failing sampler, "
+    "search PerfMemory, apply one fix per iteration, and re-test, up to four "
+    "iterations. Returns status (PASS, FAIL, or stopped), the JMX path, each "
+    "iteration's change, the last failure, and the PerfMemory outcome. Call "
+    "only when the user asked for a fix. In `context`, pass the test_run_id, "
+    "the JMX path, the failing samplers and log summary from the last smoke, "
+    "and the application name and environment when known. A repair can take "
+    "many minutes."
+)
 
 # Playwright MCP endpoint resolution:
 #   1. PLAYWRIGHT_MCP_URL env var (operator override)
@@ -123,13 +138,56 @@ def build_script_agent(stateful_client_holder: dict | None = None):
             agent, playwright_url, stateful_client_holder,
         )
 
+    repair_registered = _register_repair_subagent(agent)
+
     total = jmeter_count + playwright_count
     logger.info(
-        "script-agent built — %d gateway tools (%s) + %d Playwright tools = %d total",
+        "script-agent built — %d gateway tools (%s) + %d Playwright tools = %d total; "
+        "%s subagent tool %s",
         jmeter_count, ", ".join(GATEWAY_MCP_NAMESPACES),
         playwright_count, total,
+        REPAIR_TOOL_NAME, "registered" if repair_registered else "not registered",
     )
     return agent
+
+
+def _register_repair_subagent(agent) -> bool:
+    """Register the script-repair-agent as an AG2 subagent tool.
+
+    ``Agent.as_tool`` runs the repair inside the tool call, so a repair of
+    several smoke-and-fix iterations returns its result to this agent's
+    turn. The subagent is built with this agent's model config, so the
+    ``aclose_agent`` call at the end of the task releases the shared
+    provider. A build failure is logged and leaves the script-agent usable
+    without the tool.
+    """
+    import importlib.util
+
+    module_path = _AGENT_DIR.parent / REPAIR_AGENT_FOLDER / "agent.py"
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "agents_script_repair_agent_dynamic", module_path,
+        )
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Cannot build a module spec for {module_path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        repair_agent = module.build_script_repair_agent(config=agent.config)
+    except Exception:
+        logger.warning(
+            "script-repair-agent could not be built; %s not registered",
+            REPAIR_TOOL_NAME, exc_info=True,
+        )
+        return False
+
+    if isinstance(repair_agent, dict):
+        logger.info("script-repair-agent is disabled; %s not registered", REPAIR_TOOL_NAME)
+        return False
+
+    agent.add_tool(
+        repair_agent.as_tool(name=REPAIR_TOOL_NAME, description=_REPAIR_TOOL_DESCRIPTION),
+    )
+    return True
 
 
 def _register_gateway_tools(agent) -> int:

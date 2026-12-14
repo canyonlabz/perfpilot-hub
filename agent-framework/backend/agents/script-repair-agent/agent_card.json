@@ -1,0 +1,58 @@
+{
+  "name": "script-repair-agent",
+  "description": "Subagent of the script-agent that repairs an existing JMeter script after a failed smoke test. Runs a smoke to the first failing sampler, applies one fix per iteration through the JMeter MCP editing tools, and records each attempt and any proven fix in PerfMemory. Not exposed to the orchestrator; the script-agent invokes it as an AG2 subagent tool.",
+  "url": "/agents/script-repair-agent",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "url": "https://{host}:{port}/agents/script-repair-agent",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "provider": {
+    "organization": "PerfPilot",
+    "url": "https://{host}:{port}"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extendedAgentCard": false
+  },
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "repair_jmeter_script",
+      "name": "Repair a JMeter script after a failed smoke test",
+      "description": "Smoke-tests the script to the first failing sampler, searches PerfMemory for a known fix, applies one change per iteration, and re-tests until the smoke is clean or the iteration limit is reached. Records each attempt and verifies only fixes a clean smoke proved.",
+      "tags": [
+        "jmeter",
+        "repair",
+        "smoke-test",
+        "perfmemory"
+      ]
+    }
+  ],
+  "metadata": {
+    "mcp_namespaces": [
+      "jmeter",
+      "perfmemory"
+    ],
+    "mcp_tool_discovery": "auto (register_mcp_tools_on_agent at build time)",
+    "invoked_by": "script-agent (AG2 subagent tool repair_jmeter_script)",
+    "orchestrator_visible": false,
+    "displayName": "PerfPilot Script Repair Agent",
+    "status": "available",
+    "tags": [
+      "script",
+      "jmeter",
+      "repair",
+      "perfmemory"
+    ]
+  }
+}

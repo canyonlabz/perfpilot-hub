@@ -71,5 +71,5 @@ Do not call BlazeMeter or `provision_performance_test`. The
 execution-agent provisions after you return, including when
 `smoke_status` is `FAIL`.
 
-A failed smoke is a result, not a cue to start `debug-jmeter-script`,
+A failed smoke is a result, not a cue to call `repair_jmeter_script`,
 unless the user asked you to fix it.
