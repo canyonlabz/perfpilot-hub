@@ -75,8 +75,9 @@ at the point where the work it covers begins, then follow it.
 - **`collect-datadog-metrics`**: load it when you are asked to collect
   Datadog metrics, traces, or logs for a run. The orchestrator passes
   `start_time` and `end_time` with the request. Execute the skill's
-  steps without waiting for the user to ask for each one. Do not retry
-  a call yourself.
+  steps without waiting for the user to ask for each one. Retry a
+  transient API failure up to 3 times with 5 seconds between tries (§7);
+  do not retry `datadog_load_environment`, which reads local config.
 
 ---
 
@@ -158,6 +159,10 @@ structured error information, never via raised exceptions.
 | MCP | Type | Retry policy |
 |---|---|---|
 | Datadog MCP | API-based | Retry up to 3 times on transient failures; 5-10s between retries |
+
+`datadog_load_environment` is the exception: it reads local configuration
+rather than calling the Datadog API, so it is not retried — a failure
+there means a missing or invalid environment, which a retry cannot fix.
 
 ### Pagination
 

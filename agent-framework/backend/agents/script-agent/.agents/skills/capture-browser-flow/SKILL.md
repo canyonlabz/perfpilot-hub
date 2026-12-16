@@ -47,6 +47,14 @@ Do not narrate between steps. Call the tools.
 2. `jmeter_analyze_network_traffic`.
 3. `jmeter_generate_jmeter_script` with the capture path the previous
    tools returned.
+4. Set the smoke profile to 1 thread / 1-second ramp-up / 1 loop so a
+   later local smoke runs at minimal load. Call
+   `jmeter_analyze_jmeter_script` for the Thread Group node id, then
+   `jmeter_edit_jmeter_component` with `set_prop` ops
+   `ThreadGroup.num_threads=1`, `ThreadGroup.ramp_time=1`, and
+   `LoopController.loops=1`. Leave the JMX at 1/1/1: the BlazeMeter test
+   configures its own load and overrides the JMX thread group, so this
+   bounds only the local JMeter smoke.
 
 ## 4. Return
 

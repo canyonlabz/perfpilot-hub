@@ -40,7 +40,11 @@ how you discover names. Do not guess a template name.
    with the tool error.
 2. **Charts**: each `chart_id` that was written and its path. List
    failures separately.
-3. **Gaps**: missing analysis or metric files the tools reported.
+3. **Gaps**: missing analysis or metric files the tools reported. Call
+   out missing performance analysis explicitly: the draft is still
+   created with that gap documented in the report, so state whether the
+   draft was produced and which inputs were absent rather than implying
+   a complete report.
 4. **Next step**: the draft is ready for review. Do not publish. Say the
    user can request revisions, and that publishing happens only after
    they approve.

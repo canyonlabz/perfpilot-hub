@@ -41,10 +41,12 @@ aggregate report, JMeter log analysis) and returns one result with `status`,
 - Do not call the individual `blazemeter_*` tools to repeat steps it already
   ran.
 - If `status` is `partial` or `failed`, read `references/results-collection.md`
-  for what each step means. You may re-run one failed BlazeMeter step once
-  (for example `blazemeter_process_session_artifacts` with the `sessions_id`
-  from the result). Never retry a failed log analysis; it is code-based and
-  a retry returns the same result.
+  for what each step means. The composite already retried each BlazeMeter
+  step up to 3 times internally; as a fallback you may re-run one failed
+  BlazeMeter step (for example `blazemeter_process_session_artifacts` with
+  the `sessions_id` from the result) up to 3 times, waiting 5 seconds
+  between tries. Never retry a failed log analysis; it is code-based and a
+  retry returns the same result.
 
 **Log analysis covers two sources.** `jmeter_analyze_jmeter_log` reads one
 log folder per call, and the two sources give different results:

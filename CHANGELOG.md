@@ -19,6 +19,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🛠️ 11. Script repair subagent](#11-script-repair-subagent)
 - [🧩 12. Agent skills guide](#12-agent-skills-guide)
 - [✅ 13. Phase 2 marked complete](#13-phase-2-marked-complete)
+- [🔧 14. Skill review fixes](#14-skill-review-fixes)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -299,6 +300,81 @@ built-in tools, and voice stay on the longer-term list.
 |------|---------|
 | `ROADMAP.md` | Phase 2 completed; current state and phase summary updated |
 | `README.md` | Roadmap summary, shipped checklist, Script Repair Agent |
+
+---
+
+## 🔧 14. Skill review fixes
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+A static review of the new per-agent skills against the MCP
+implementations surfaced several correctness and safety gaps. These are
+skill and instruction edits only; no MCP or agent code changed.
+
+- **Bounded local smoke (1/1/1).** The JMeter runner executes a JMX at
+  its configured load with no thread override, so a smoke could run a
+  full load locally. The creation skills now set the thread group to
+  1 thread / 1-second ramp-up / 1 loop after generating a script, and
+  the repair skill sets it before the first smoke. The JMX is left at
+  1/1/1 on purpose: BlazeMeter configures the real load at provision and
+  run time and overrides the JMX thread group. `publish-and-smoke` also
+  bounds the smoke by elapsed time.
+- **Push requires an explicit branch.** `github_push_jmx` falls back to
+  the repository's default branch (often `main`) when no branch is
+  given, so `publish-and-smoke` now requires an explicit feature branch
+  and never pushes to `main` or `master`.
+- **Repair records, humans verify.** `repair-jmeter-script` no longer
+  calls `perfmemory_verify_attempt` after a clean smoke — that flag is
+  for human review. It records the fix as `resolved` and closes the
+  session. The hard-coded iteration count is gone (the round cap is
+  config-driven); the no-progress guard now allows up to seven changes
+  on one sampler, and the loop smokes after every retained edit.
+- **Comparison report revision.** `revise-performance-report` carries
+  `report_type="comparison"` through discovery, section save, and
+  assembly, so a comparison revision no longer falls back to single-run
+  paths. It also states that the agent has no filesystem-read tool and
+  must revise from the discovery result and the user's feedback, not
+  from files it cannot open.
+- **Confluence publishing.** The publish step now embeds charts into the
+  page after attaching them, and allows retrying Confluence read calls
+  on transient errors while leaving page create/update non-retried.
+- **Report input visibility.** `generate-performance-report` reports a
+  missing performance-analysis input in its outcome, and
+  `compare-test-runs` reports omitted runs and routes an existing
+  `comparison_id` to revision/publishing instead of re-creating it.
+- **Routing gates on the result.** `route-test-pipeline` gates each
+  transition on the specialist result, not the task status alone (a
+  `completed` task can carry an error or a "no usable results" verdict),
+  explains how to resume from a child task id, treats Datadog as
+  optional, and keeps autonomous publishing behind the reporting-agent's
+  human-approval gate.
+- **Datadog retries.** `collect-datadog-metrics` and the monitoring
+  instructions align on the retry policy: the agent retries transient
+  API failures up to three times (5-second spacing) but not
+  `datadog_load_environment`, which reads local config.
+
+| File | Change |
+|------|--------|
+| `agents/script-agent/.agents/skills/convert-har/SKILL.md` | Set 1/1/1 smoke profile after generation |
+| `agents/script-agent/.agents/skills/convert-openapi/SKILL.md` | Set 1/1/1 smoke profile after generation |
+| `agents/script-agent/.agents/skills/capture-browser-flow/SKILL.md` | Set 1/1/1 smoke profile after generation |
+| `agents/script-agent/.agents/skills/publish-and-smoke/SKILL.md` | Explicit push branch; 1/1/1 confirmation; elapsed-time smoke bound |
+| `agents/script-repair-agent/.agents/skills/repair-jmeter-script/SKILL.md` | 1/1/1 before smoke; no auto verify; no fixed iteration count; no-progress guard to seven; smoke after each retained edit |
+| `agents/script-repair-agent/config.example.yaml` | `max_tool_rounds` 100 → 175 |
+| `agents/reporting-agent/.agents/skills/revise-performance-report/SKILL.md` | Comparison `report_type` threading; no-filesystem wording; Confluence read retry; chart-embed on publish |
+| `agents/reporting-agent/.agents/skills/generate-performance-report/SKILL.md` | Report missing performance-analysis input |
+| `agents/reporting-agent/.agents/skills/compare-test-runs/SKILL.md` | Run-list trigger; omitted runs; route existing `comparison_id` |
+| `agents/orchestrator/.agents/skills/route-test-pipeline/SKILL.md` | Gate on result; resume by child task id; Datadog optional; autonomous-publish approval |
+| `agents/monitoring-agent/.agents/skills/collect-datadog-metrics/SKILL.md` | Retry API tools 3×, not `load_environment` |
+| `agents/monitoring-agent/INSTRUCTIONS.md` | Retry wording aligned; `load_environment` exception |
+| `agents/execution-agent/.agents/skills/post-test-results/SKILL.md` | BlazeMeter re-run retry aligned to 3× |
+| `docs/agent-framework/agent-skills.md` | Repair round cap described as config-driven |
+
+Two gaps remain for a future change, both requiring MCP or agent code
+rather than skills: a bounded-load smoke mode in the JMeter MCP (so a
+smoke does not depend on editing the JMX), and a filesystem-read tool
+for the reporting-agent so a revision can draw on the draft and source
+files.
 
 ---
 

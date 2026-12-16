@@ -8,8 +8,13 @@ description: >-
 
 # Compare test runs
 
-You receive `comparison.test_run_ids` with at least two ids. Do not pass
-a single `test_run_id` as if this were one run.
+Load this skill only for a request that carries a list of two or more
+`test_run_ids` to compare (`comparison.test_run_ids`). Do not pass a
+single `test_run_id` as if this were one run. If the request instead
+carries an existing `comparison_id` and no run list, the comparison
+already exists — do not re-create it here; follow
+`revise-performance-report` with that `comparison_id` and
+`report_type="comparison"` to revise or publish it.
 
 ## 1. Report
 
@@ -28,9 +33,11 @@ result says the source data is missing, and record that gap.
 ## 3. Return one consolidated result
 
 1. **comparison_id** from the report tool.
-2. **Runs** compared.
+2. **Runs** compared. If the tool included fewer runs than were
+   requested, name the runs it omitted and why.
 3. **Report path** and chart paths the tools returned.
-4. **Gaps**.
+4. **Gaps**: missing source data and any chart skipped for a missing
+   input.
 5. **Next step**: the draft is ready for review. Publishing uses
    `revise-performance-report` after the user approves, with this
    `comparison_id` as the run id and `report_type="comparison"`.

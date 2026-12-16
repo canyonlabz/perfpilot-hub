@@ -67,15 +67,26 @@ For each stage: one `delegate_to_specialist`, then one
 instructions, §1). Where you do not wait, delegate the first stage,
 return its task id, and list the stages that follow.
 
-- **Completed:** summarize the result in a few lines: the outcome, the
-  key numbers or findings the specialist reported, and the ids, paths,
-  and links it returned. Then continue to the next requested stage.
-- **Still running:** say which stage is underway, give its task id, and
-  stop. Do not poll in the same turn.
+- **Completed:** a `completed` task status is not proof of a usable
+  result. Read the result envelope before you continue: a specialist can
+  return a structured error (`ok: false`) or a verdict that rules out the
+  next stage (for example a post-test review of `no usable results`) on a
+  task that still reports `completed`. Gate each transition on the result
+  and the outputs the next stage needs, not on the status alone. When the
+  result is good, summarize it in a few lines (the outcome, the key
+  numbers or findings, and the ids, paths, and links it returned) and
+  continue. When it is an error or a blocking verdict, treat it like a
+  failure: say so, and skip the stages that depend on it.
+- **Still running / awaiting approval:** say which stage is underway or
+  paused, give its child task id, and stop. Do not poll in the same turn.
+  To pick the work back up in a later turn, resume from that same child
+  task id with `check_task_status` (your instructions, §3.4); do not
+  re-delegate the stage, which would start a duplicate.
 - **Failed:** summarize the failure (your instructions, §6). Skip the
   stages that depend on it and run the ones that do not:
-  - A failed Datadog collection does not block analysis. Tell the
-    analysis-agent infrastructure data is missing.
+  - Datadog collection is optional. A failed or unavailable monitoring
+    route does not block analysis — continue and tell the analysis-agent
+    infrastructure data is missing.
   - Failed results collection blocks analysis and reporting.
   - A smoke `FAIL` does not block provisioning. The provisioning result
     carries the warning.
@@ -88,6 +99,11 @@ return its task id, and list the stages that follow.
 - **Autonomous** (an upstream framework over A2A asks for the stages to
   run through without review): run every requested stage without
   stopping to ask. If an input is missing, stop and report it.
+  Publishing is the exception: the reporting-agent requires explicit
+  human approval of the draft before it publishes, and an autonomous run
+  does not supply that. Run the report up to the draft, then stop and
+  report that publishing is pending human approval. Do not try to
+  auto-approve or bypass the gate.
 
 In both modes the framework's approval gates still apply. When a gate
 pauses a stage, report the pause and the ids the requester needs. Do

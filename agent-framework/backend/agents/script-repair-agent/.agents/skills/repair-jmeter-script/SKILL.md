@@ -28,7 +28,14 @@ change, not a reason to repeat the last call.
    `[type] name (id: <node_id>)`. Use those ids as `target_node_id` for
    an edit or `parent_node_id` for an add. Call it again after a change
    when you need a node id; ids can shift.
-2. Open a PerfMemory session with `perfmemory_store_debug_session`,
+2. Confirm the smoke profile is 1 thread / 1-second ramp-up / 1 loop. If
+   the Thread Group is not 1/1/1, set it with
+   `jmeter_edit_jmeter_component` (`ThreadGroup.num_threads=1`,
+   `ThreadGroup.ramp_time=1`, `LoopController.loops=1`) before the first
+   smoke, so every smoke runs at minimal load. Leave the JMX at 1/1/1:
+   BlazeMeter sets the real load later and overrides the JMX thread
+   group. This 1/1/1 edit does not count as a repair change.
+3. Open a PerfMemory session with `perfmemory_store_debug_session`,
    passing `system_under_test`, `test_run_id`, `script_name`, and
    `environment` when known. Keep the `session_id`.
    `system_under_test` is the application name from the objective or
@@ -56,7 +63,12 @@ Run this at the start of every iteration:
 A clean smoke reached `COMPLETE` with `metrics.total_samples` above 0 and
 `metrics.error_count` 0.
 
-## 3. Repair loop, at most four iterations
+## 3. Repair loop
+
+Each iteration smokes, records the previous change, and makes at most one
+new change. The framework enforces a hard round cap from this agent's
+config (`max_tool_rounds`); when it is reached the loop is force-stopped,
+so there is no fixed iteration count to track here.
 
 1. **Smoke to the first failure** (section 2).
 2. **Record the previous change.** If the previous iteration made a
@@ -87,8 +99,12 @@ A clean smoke reached `COMPLETE` with `metrics.total_samples` above 0 and
    `jmeter_edit_jmeter_component` or `jmeter_add_jmeter_component`, using
    arguments from that tool's schema.
 
-Also stop when the same sampler fails the same way after two changes in
-a row.
+Also stop when the same sampler fails the same way after seven changes
+in a row: that is a no-progress signal, not a hard cap. Do not stop
+earlier just because a correlation took several edits to get right.
+Never end on an edit a smoke has not validated — run a smoke after every
+change you keep, so the last retained edit is proven, or its failure
+recorded, before you return.
 
 The log analysis returns counts by severity and report paths. The
 per-issue detail is in those report files, which you cannot open. Work
@@ -97,19 +113,26 @@ when there is one, and the script structure.
 
 ## 4. Close out
 
-- **Clean:** call `perfmemory_verify_attempt` for the attempt that fixed
-  it, then `perfmemory_close_debug_session` with
-  `final_outcome="resolved"` and that `resolution_attempt_id`.
+- **Clean:** the attempt that fixed it was already recorded with an
+  `outcome` of `resolved` in the loop. Call
+  `perfmemory_close_debug_session` with `final_outcome="resolved"` and
+  that attempt's id as `resolution_attempt_id`. Do **not** call
+  `perfmemory_verify_attempt`: that flag means a human reviewed and
+  confirmed the lesson, and an automated smoke pass is not that review.
+  Leave verification to a human.
 - **Not clean:** call `perfmemory_close_debug_session` with
   `final_outcome="iteration_limit_reached"`, `"unresolved"`, or the more
   specific outcome that fits.
 
-Verify and store as resolved only a fix that a clean smoke proved.
+Record a fix as resolved only when a clean smoke proved it; leave the
+human-verified flag for a reviewer.
 
 ## 5. Return
 
 1. **Status**: `PASS`, `FAIL`, or `stopped`.
-2. **JMX path** of the file you last ran.
+2. **JMX path** of the file you last ran, and whether a smoke validated
+   the final retained edit. If the loop was force-stopped right after an
+   edit, say that edit is unverified.
 3. **Iterations**: the change made in each one and the smoke result, one
    line each.
 4. **Last failure**: the failing samplers and the log analysis summary,

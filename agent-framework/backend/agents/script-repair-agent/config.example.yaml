@@ -39,10 +39,12 @@ mcp_tools:
 # =============================================================================
 # 3. Multi-turn loop engineering
 # =============================================================================
-# A repair is up to four smoke-and-fix iterations. Each one polls live
+# A repair runs several smoke-and-fix iterations. Each one polls live
 # status several times and makes PerfMemory and edit calls, plus the skill
-# load. Past repairs needed more than 80 rounds, so the cap is 100.
-max_tool_rounds: 100
+# load. A stubborn correlation can take a handful of attempts on the same
+# sampler, so the round cap is sized to let the loop keep working rather
+# than force-stop a fix mid-flight.
+max_tool_rounds: 175
 max_consecutive_repeats: 5
 
 # Status polling repeats by design; see the script-agent config.

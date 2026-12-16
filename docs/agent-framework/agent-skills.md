@@ -116,7 +116,7 @@ This agent is not in the orchestrator catalog. The script agent runs it as a sub
 
 PerfMemory is the record of past issues and the fixes that cleared them, so this agent can look them up instead of inventing every change.
 
-The round cap is 100.
+The round cap is config-driven via `max_tool_rounds` in the agent's config; when it is reached, the loop is force-stopped. There is no fixed iteration count in the skill.
 
 ---
 

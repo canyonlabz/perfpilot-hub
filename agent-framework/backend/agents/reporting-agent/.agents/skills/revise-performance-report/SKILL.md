@@ -13,28 +13,45 @@ A draft already exists. Apply the user's feedback, or publish after they
 have approved.
 
 Inspect the registered catalog before each call. Do not retry a PerfReport
-failure. Confluence tools may be retried by the MCP on a transient HTTP
-error. Do not issue your own retry.
+failure; PerfReport is code-based. Confluence is API-based: on a transient
+HTTP failure (network error, timeout, 5xx, or HTTP 429) you may retry a
+Confluence **read or discovery** call up to 3 times, waiting 5 seconds
+between tries. Do not auto-retry a page create or update — a retry can
+duplicate or clobber a page; report that failure instead.
 
 ## 1. Revise
 
 Skip this step when the user approved the current draft and asked only
 to publish.
 
-1. Call `perfreport_discover_revision_data(run_id)`. Use
-   `report_type="comparison"` when the id is a `comparison_id`.
+Carry the report type through every call in this step. When the id is a
+`comparison_id`, pass `report_type="comparison"` to discovery, to each
+`perfreport_prepare_revision_context` call, and to
+`perfreport_revise_performance_test_report`. For a single run, leave the
+default (`single_run`). Mixing them makes the save and assembly steps
+look in the wrong place.
+
+1. Call `perfreport_discover_revision_data(run_id)` (with
+   `report_type="comparison"` for a comparison id).
 2. Revise each section in the tool's `revisable_sections` that is
    enabled. That list comes from `report_config.yaml`. Do not ask the
    user which sections exist, and do not revise a section the config
    does not enable. Apply their feedback across that configured set.
 3. For each enabled section, call
-   `perfreport_prepare_revision_context(run_id, section_id, revised_content)`
-   with the section id from the discovery result.
-4. Call `perfreport_revise_performance_test_report(run_id)`.
+   `perfreport_prepare_revision_context(run_id, section_id, revised_content)`,
+   passing `report_type="comparison"` for a comparison id. Use the
+   section id from the discovery result.
+4. Call `perfreport_revise_performance_test_report(run_id)`, again with
+   `report_type="comparison"` for a comparison id.
 
-Use only facts present in the discovered files or the user's feedback.
-Do not add a metric, a bottleneck, or an SLA figure that those files
-do not contain.
+You cannot open the draft or the artifact files — this agent has no
+filesystem-read tool. Write each section's `revised_content` from what
+is actually in hand: the user's feedback, the `additional_context` and
+`revision_guidelines` the discovery result returned, and facts already
+in this conversation. Do not invent a metric, a bottleneck, or an SLA
+figure, and do not claim to have read a report or a data file. If the
+feedback and available context are not enough to revise a section
+faithfully, say so for that section rather than guessing.
 
 Return the revised report path and the sections changed, and stop for
 another review. Do not publish in the same turn as a revision unless
@@ -54,6 +71,11 @@ and stop. Do not invent them.
 - Locate the parent with the Confluence tools in your catalog, then
   create or update the page from the approved Markdown report.
 - Attach the chart images after the page exists.
+- Then embed them: call the Confluence update-page tool so the page's
+  `{{CHART_PLACEHOLDER}}` markers are replaced with the attached images.
+  Attachment alone leaves the charts as file attachments, not inline in
+  the report body. Set `use_revised=True` when publishing a revised
+  report, and pass `report_type="comparison"` for a comparison id.
 
 The framework can pause a publish tool for human approval even after
 the user asked to publish. If that happens, stop and report the pause.

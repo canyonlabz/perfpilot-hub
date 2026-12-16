@@ -72,8 +72,14 @@ query names from `custom_queries.json`. Do not invent query names.
 
 ## Boundaries
 
-- Do not retry a call yourself. The Datadog MCP retries transient HTTP
-  failures. A second call from you after a reported failure is a duplicate.
+- Retry only on a transient HTTP failure (network error, timeout, 5xx,
+  or HTTP 429), and only the API metric, trace, log, and KPI tools
+  (`datadog_get_host_metrics`, `datadog_get_kubernetes_metrics`,
+  `datadog_get_apm_traces`, `datadog_get_logs`,
+  `datadog_get_kpi_timeseries`): up to 3 attempts, waiting 5 seconds
+  between them. Do not retry `datadog_load_environment` — it reads local
+  config, so a retry cannot fix a missing or invalid environment. Do not
+  re-run a call that already returned data.
 - Do not paginate. The MCP paginates.
 - Do not interpret SLAs, name bottlenecks, or draft a report.
 - Do not fabricate a CSV path or a metric value.
