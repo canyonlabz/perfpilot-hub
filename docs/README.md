@@ -27,6 +27,7 @@ The goal of this directory is to help end-users, contributors, and performance e
 |----------|-------------|
 | [`agent-framework/a2a_new_jmx_pipeline_guide.md`](agent-framework/a2a_new_jmx_pipeline_guide.md) | A2A + Web UI new-JMX pipeline metadata reference for upstream integrations |
 | [`agent-framework/hitl-configuration.md`](agent-framework/hitl-configuration.md) | Human-in-the-Loop approval configuration and behavior |
+| [`agent-framework/agent-skills.md`](agent-framework/agent-skills.md) | On-demand agent skills: layout, runtime, and the skill each agent loads |
 | [`a2a/a2a-server-data-contracts.md`](a2a/a2a-server-data-contracts.md) | A2A server data contracts and request/response schemas |
 
 ### 🔌 MCP Server Guides

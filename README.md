@@ -125,6 +125,7 @@ Current agents:
 | ---------------------- | --------------------------------------------------------------- |
 | 🎯 Orchestrator Agent  | Coordinates the full workflow and delegates work to specialists |
 | 📝 Script Agent        | Generates or adapts performance test scripts                    |
+| 🔧 Script Repair Agent | Fixes a JMX after a failed smoke test. The Script Agent calls it; the Orchestrator does not |
 | 🚀 Execution Agent     | Starts and monitors performance test execution                  |
 | 📊 Monitoring Agent    | Pulls infrastructure, application, logs, and APM data           |
 | 🔍 Analysis Agent      | Correlates test results with monitoring data                    |
@@ -177,7 +178,7 @@ The implementation lives inside `agent-framework/backend/`.
 │                       PerfPilot Agent Layer                      │
 │                                                                  │
 │  Orchestrator Agent                                              │
-│     ├── Script Agent                                             │
+│     ├── Script Agent  →  Script Repair (called by Script Agent)  │
 │     ├── Execution Agent                                          │
 │     ├── Monitoring Agent                                         │
 │     ├── Analysis Agent                                           │
@@ -294,21 +295,24 @@ Docker Compose files are included in `docker/` for building individual images or
 ## 🗺️ Roadmap
 
 PerfPilot is built in phases on the AG2 + AG-UI foundation already in place.
-Here's the short version of what's coming — see the full [ROADMAP](ROADMAP.md)
-for the current state and details.
+Phases 1 and 2 are done. Here's the short version — see the full
+[ROADMAP](ROADMAP.md) for the current state and details.
 
-* **🚀 Phase 1 — Web UI upgrade.** The latest CopilotKit / React, with
-  real-time streaming chat so you watch the Pilot and Copilots work live.
-* **🧠 Phase 2 — Smarter agents.** New AG2 powers: per-agent Skills,
-  multimodality (images, audio, video, documents), on-demand chart image
-  generation, decision models, built-in tools, and voice (speech ⇄ text).
+* **✅ Phase 1 — Web UI upgrade.** CopilotKit 1.x and real-time streaming chat,
+  so you watch the Pilot and Copilots work live. ADO/JIRA project binding is
+  carried forward.
+* **✅ Phase 2 — Smarter agents.** Per-agent Skills, plus a script-repair
+  subagent the Script Agent calls after a failed smoke test. Multimodality,
+  on-demand chart images, decision models, built-in tools, and voice are
+  carried forward.
 * **🗄️ Phase 3 — FastMCP v4.** Interactive "Apps" rendered right inside the Web
   UI, tool caching and a storage backend, and built-in auth.
 * **🔗 Phase 4 — Official A2A SDK.** Swap the custom A2A server for the
   standards-based A2A Python SDK, and add a downstream client so PerfPilot can
   call other agents.
-* **🔭 Exploring.** "SwarmChat" (think Slack for your agents) and official
-  OpenTelemetry export to APMs like Datadog and New Relic.
+* **🔭 Exploring.** "SwarmChat" (think Slack for your agents), official
+  OpenTelemetry export to APMs like Datadog and New Relic, and the AG2
+  capabilities carried forward from Phase 2.
 
 **Already shipped:**
 
@@ -316,6 +320,8 @@ for the current state and details.
 * [x] Persistent, multi-thread conversation history (survives restarts)
 * [x] Durable native agent event history
 * [x] Specialist agents for scripting, execution, monitoring, analysis, and reporting
+* [x] On-demand Agent Skills for the Pilot and the specialist Copilots
+* [x] Script repair subagent, called by the Script Agent after a failed smoke test
 
 ➡️ Full details and architecture: [ROADMAP.md](ROADMAP.md)
 

@@ -17,6 +17,8 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [📋 9. Skill-load log](#9-skill-load-log)
 - [🧩 10. Skills for the remaining agents](#10-skills-for-the-remaining-agents)
 - [🛠️ 11. Script repair subagent](#11-script-repair-subagent)
+- [🧩 12. Agent skills guide](#12-agent-skills-guide)
+- [✅ 13. Phase 2 marked complete](#13-phase-2-marked-complete)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -271,6 +273,35 @@ not blocked; the script-agent task stays running until the repair ends.
 
 ---
 
+## 🧩 12. Agent skills guide
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+Public guide for the on-demand skills each agent loads.
+
+| File | Changes |
+|------|---------|
+| `docs/agent-framework/agent-skills.md` | New guide: layout, runtime, and the skill catalog |
+| `docs/README.md` | Index link |
+| `agent-framework/README.md` | Link under "Where to learn more" |
+
+---
+
+## ✅ 13. Phase 2 marked complete
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+The public roadmap now records Phase 2 as shipped: Agent Skills and the
+script repair subagent. Multimodality, image generation, decision models,
+built-in tools, and voice stay on the longer-term list.
+
+| File | Changes |
+|------|---------|
+| `ROADMAP.md` | Phase 2 completed; current state and phase summary updated |
+| `README.md` | Roadmap summary, shipped checklist, Script Repair Agent |
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -289,4 +320,4 @@ not blocked; the script-agent task stays running until the repair ends.
 
 ---
 
-*Last Updated: December 13, 2026*
+*Last Updated: December 15, 2026*
