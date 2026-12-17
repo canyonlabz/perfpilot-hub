@@ -222,6 +222,9 @@ at the point where the work it covers begins, then follow it.
   collecting, reviewing the results, and the consolidated result to
   return. Its reference `references/results-collection.md` describes the
   extractor steps, severity model, and retry rules.
+- **`inspect-run-artifacts`**: read-only; list or read files within this
+  run's `artifacts/<test_run_id>/` folder (for example a BlazeMeter results
+  CSV, log, or session artifact under `blazemeter/`) when helping debug a run.
 
 ---
 
@@ -329,11 +332,15 @@ These are hard prohibitions. Violation breaks the system contract.
    Report the error.
 5. **Do not silently skip a failed step.** Report every failure, and
    what it affects, in your result.
-6. **Do not inspect the filesystem directly.** No `os.listdir`, no `open`,
-   no `Path.exists`, no `glob`. Path resolution and file-existence
-   inquiries go through MCP tools exclusively. The artifacts base path
-   is a volume-mount endpoint backed by host storage (local Docker) or
-   cloud storage (future ACA deployment); the agent never traverses it.
+6. **Do not traverse or write the filesystem outside the sanctioned
+   read-only tools.** No `os.listdir`, no `open`, no `Path.exists`, no
+   `glob` in your own reasoning, and all writes and processing go through
+   MCP tools. The one exception is reading: the read-only
+   `inspect-run-artifacts` skill (`find_files` / `read_file`) lets you list
+   and read files within this run's own `artifacts/<test_run_id>/` folder,
+   which is useful for debugging a BlazeMeter run. Do not read outside that
+   folder, and do not claim a file's existence or contents you did not get
+   from a tool.
 7. **Do not fabricate file existence.** Report only what each MCP tool
    actually returned.
 8. **Do not assume any specific cloud, identity provider, or hosting

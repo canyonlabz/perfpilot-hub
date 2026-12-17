@@ -50,6 +50,7 @@ A one-step "start this test id" stays in the orchestrator instructions. The orch
 | Skill | When it loads |
 | --- | --- |
 | `post-test-results` | Collecting or reviewing a finished run: before `extract_test_run_artifacts`, including when the same request also started the test and waited |
+| `inspect-run-artifacts` | Read-only: list (`find_files`) or read (`read_file`) files within this run's `artifacts/<test_run_id>/` folder (intent-based turns only) |
 
 The skill returns one review: verdict, key numbers, log findings, collection gaps, links, and a hand-off to analysis. It does not judge SLAs.
 
@@ -126,18 +127,21 @@ The round cap is config-driven via `max_tool_rounds` in the agent's config; when
 
 ## 🗂️ Reading run artifacts (read-only)
 
-The script, script-repair, analysis, and reporting agents can inspect the
-current run's artifact folder through the `inspect-run-artifacts` skill, which
-exposes AG2's `FilesystemToolkit` in **read-only** mode: `find_files` to list
-and `read_file` to read, scoped to `artifacts/<test_run_id>/`.
+The execution, script, script-repair, analysis, and reporting agents can inspect
+the current run's artifact folder through the `inspect-run-artifacts` skill,
+which exposes AG2's `FilesystemToolkit` in **read-only** mode: `find_files` to
+list and `read_file` to read, scoped to `artifacts/<test_run_id>/`. For the
+execution-agent this applies to its intent-based delegation only; its composite
+start/wait/extract dispatch does not build an LLM agent and gets no tools.
 
 Each agent's copy of the skill is tailored to that agent's focus area — it
 points only at the subfolders that agent works with (the script and
-script-repair agents stay within `jmeter/`; the analysis-agent spans the
-upstream `jmeter/`, `blazemeter/`, and `datadog/` plus its own `analysis/`; the
-reporting-agent at `analysis/`, `charts/`, `reports/`, and the BlazeMeter
-aggregate). The two tools are identical across agents; only the guidance
-differs.
+script-repair agents stay within `jmeter/`; the execution-agent at
+`blazemeter/` and the `analysis/` log analysis it writes; the analysis-agent
+spans the upstream `jmeter/`, `blazemeter/`, and `datadog/` plus its own
+`analysis/`; the reporting-agent at `analysis/`, `charts/`, `reports/`, and the
+BlazeMeter aggregate). The two tools are identical across agents; only the
+guidance differs.
 
 The framework attaches those two tools per task (`services/filesystem_tools.py`,
 called from the specialist runner and the script-repair subagent build), scoped

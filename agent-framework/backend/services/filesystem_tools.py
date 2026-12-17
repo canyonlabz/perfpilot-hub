@@ -25,11 +25,15 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Specialist agents granted the read-only artifact toolkit. ``script-repair-agent``
-# is built as a subagent of ``script-agent`` (not via the per-task runner), so it
-# registers the tools from its own factory; it is listed here for documentation.
+# Specialist agents granted the read-only artifact toolkit. ``_run_mcp_specialist_agent``
+# attaches the tools for any agent in this set after the per-task build. The
+# execution-agent is included because its intent-based delegation (no ``tool``
+# field) runs through that same runner. ``script-repair-agent`` is built as a
+# subagent of ``script-agent`` (not via the runner), so it registers the tools
+# from its own factory; it is listed here for documentation.
 FILESYSTEM_READ_AGENTS = frozenset(
     {
+        "execution-agent",
         "script-agent",
         "script-repair-agent",
         "analysis-agent",

@@ -383,12 +383,13 @@ files.
 
 **Branch:** `feature/agent-skills-subagents-and-enhancements`
 
-The script, script-repair, analysis, and reporting agents can now inspect the
-current run's artifact folder using AG2 1.3.2's `FilesystemToolkit` in read-only
-mode: `find_files` to list and `read_file` to read, scoped to
+The execution, script, script-repair, analysis, and reporting agents can now
+inspect the current run's artifact folder using AG2 1.3.2's `FilesystemToolkit`
+in read-only mode: `find_files` to list and `read_file` to read, scoped to
 `artifacts/<test_run_id>/`. An agent can confirm which files exist and read one
 (for example the reporting-agent reading a draft or analysis file to revise from
-real content) without a write path and without reaching another run's folder.
+real content, or the execution-agent reading a BlazeMeter results CSV to help
+debug a run) without a write path and without reaching another run's folder.
 
 - **Read-only and run-scoped.** `services/filesystem_tools.py` builds the
   toolkit with `read_only=True` and `base_path = get_artifacts_base() /
@@ -401,6 +402,11 @@ real content) without a write path and without reaching another run's folder.
 - **Per-task wiring.** The specialist runner attaches the tools for
   script/reporting/analysis after the per-task build; script-agent forwards the
   `test_run_id` so the script-repair subagent is scoped to the same run.
+- **execution-agent included.** Its intent-based delegation (no `tool` field)
+  runs through the same specialist runner, so it gets the tools for debugging a
+  BlazeMeter run; its composite start/wait/extract dispatch builds no LLM agent
+  and is unaffected. Its "do not inspect the filesystem" rule is narrowed to
+  read-only, run-scoped access.
 - **Instructions + skill.** Each of the four agents gains a duplicated,
   self-contained `inspect-run-artifacts` skill, and its "do not inspect the
   filesystem" instruction is narrowed to "do not write/mutate", carving out the
@@ -412,13 +418,13 @@ real content) without a write path and without reaching another run's folder.
 
 | File | Change |
 |------|--------|
-| `agent-framework/backend/services/filesystem_tools.py` | New: `register_run_filesystem_tools` (read-only, run-scoped, NEVER-raise) |
+| `agent-framework/backend/services/filesystem_tools.py` | New: `register_run_filesystem_tools` (read-only, run-scoped, NEVER-raise); `FILESYSTEM_READ_AGENTS` includes execution-agent |
 | `agent-framework/backend/services/specialist_agents.py` | Attach FS tools for script/reporting/analysis; pass `test_run_id` to the script-agent factory |
 | `agent-framework/backend/agents/script-agent/agent.py` | `test_run_id` param; forwarded to the repair subagent |
 | `agent-framework/backend/agents/script-repair-agent/agent.py` | `test_run_id` param; attaches FS tools |
 | `agent-framework/backend/utils/paths.py` | Local artifacts path fix (`mcp-perf-suite/artifacts`) |
-| `agents/{script,script-repair,analysis,reporting}-agent/.agents/skills/inspect-run-artifacts/SKILL.md` | New skill (duplicated per agent) |
-| `agents/{script,script-repair,analysis,reporting}-agent/INSTRUCTIONS.md` | Carve out read-only artifact access |
+| `agents/{execution,script,script-repair,analysis,reporting}-agent/.agents/skills/inspect-run-artifacts/SKILL.md` | New skill (duplicated per agent, focus-tailored) |
+| `agents/{execution,script,script-repair,analysis,reporting}-agent/INSTRUCTIONS.md` | Carve out read-only artifact access |
 | `agents/reporting-agent/.agents/skills/revise-performance-report/SKILL.md` | Revise from files read via the toolkit |
 | `docs/agent-framework/agent-skills.md` | Documented the read-only artifact capability |
 | `tests/agent_framework/services/test_filesystem_tools.py` | New: scoping / skip / read-only unit tests |

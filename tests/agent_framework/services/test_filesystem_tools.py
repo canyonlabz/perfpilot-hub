@@ -14,7 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from services.filesystem_tools import register_run_filesystem_tools
+from services.filesystem_tools import (
+    FILESYSTEM_READ_AGENTS,
+    register_run_filesystem_tools,
+)
 
 
 class _StubAgent:
@@ -112,3 +115,17 @@ def test_never_raises_on_toolkit_error(artifacts_base, monkeypatch):
     agent = _StubAgent()
     assert register_run_filesystem_tools(agent, "84227114") == 0
     assert agent.tools == []
+
+
+def test_filesystem_read_agents_membership():
+    # The runner attaches the tools for agents in this set. execution-agent is
+    # included so its intent-based delegation can read a run's artifacts.
+    assert FILESYSTEM_READ_AGENTS == frozenset(
+        {
+            "execution-agent",
+            "script-agent",
+            "script-repair-agent",
+            "analysis-agent",
+            "reporting-agent",
+        }
+    )
