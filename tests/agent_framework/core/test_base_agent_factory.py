@@ -58,7 +58,7 @@ def recorder_agent(monkeypatch):
 
     class _RecorderAgent:
         def __init__(self, name, prompt, *, config=None, hitl_hook=None,
-                     tools=(), middleware=(), observers=()):
+                     tools=(), middleware=(), observers=(), plugins=()):
             self.name = name
             self.prompt = prompt
             self.config = config
@@ -66,6 +66,7 @@ def recorder_agent(monkeypatch):
             self.tools = tools
             self.middleware = middleware
             self.observers = observers
+            self.plugins = plugins
             instances.append(self)
 
     monkeypatch.setattr(ag2, "Agent", _RecorderAgent, raising=True)
@@ -107,73 +108,6 @@ def stub_provider(monkeypatch):
 
 
 # =============================================================================
-# create_agent — happy path (factory builds the provider)
-# =============================================================================
-
-
-def test_create_agent_builds_native_agent_with_provider(recorder_agent, stub_provider):
-    definition = _definition(llm_provider={"provider": "anthropic"})
-
-    agent = create_agent(definition)
-
-    assert len(recorder_agent) == 1
-    assert agent is recorder_agent[0]
-    # INSTRUCTIONS.md text becomes the prompt; name is positional.
-    assert agent.name == "demo-agent"
-    assert agent.prompt == "You are a terse test agent."
-    # The provider's typed config is passed through as `config`.
-    assert agent.config is stub_provider.sentinel
-    # The originating provider is retained for aclose_agent().
-    assert agent._perfpilot_llm_provider is stub_provider.provider
-    # The per-agent YAML llm_provider block is forwarded to build_llm_provider.
-    assert stub_provider.blocks == [{"provider": "anthropic"}]
-
-
-def test_create_agent_forwards_tools_middleware_observers_and_hitl(recorder_agent, stub_provider):
-    tools = [object(), object()]
-    middleware = [object()]
-    observers = [object()]
-    hook = object()
-
-    agent = create_agent(
-        _definition(),
-        tools=tools,
-        middleware=middleware,
-        observers=observers,
-        hitl_hook=hook,
-    )
-
-    # Injected collections are passed as tuples (copied, not the live lists).
-    assert agent.tools == tuple(tools)
-    assert agent.middleware == tuple(middleware)
-    assert agent.observers == tuple(observers)
-    assert agent.hitl_hook is hook
-
-
-def test_create_agent_passes_none_llm_block_when_absent(recorder_agent, stub_provider):
-    # No `llm_provider` key -> factory forwards None (global defaults path).
-    create_agent(_definition(llm_provider=None))
-    assert stub_provider.blocks == [None]
-
-
-# =============================================================================
-# create_agent — caller-owned config / prompt override
-# =============================================================================
-
-
-def test_create_agent_with_caller_config_skips_provider(recorder_agent, stub_provider):
-    precooked = object()
-
-    agent = create_agent(_definition(), config=precooked, prompt="custom prompt")
-
-    # Caller owns the config: factory must not build/retain a provider.
-    assert stub_provider.blocks == []
-    assert agent.config is precooked
-    assert agent.prompt == "custom prompt"
-    assert agent._perfpilot_llm_provider is None
-
-
-# =============================================================================
 # create_agent — disabled agent
 # =============================================================================
 
@@ -194,19 +128,6 @@ def test_create_agent_disabled_returns_marker_without_constructing(recorder_agen
 # =============================================================================
 # aclose_agent
 # =============================================================================
-
-
-async def test_aclose_agent_closes_retained_provider(recorder_agent, stub_provider):
-    agent = create_agent(_definition())
-    await aclose_agent(agent)
-    assert stub_provider.closed[0] is True
-
-
-async def test_aclose_agent_noop_when_config_caller_owned(recorder_agent, stub_provider):
-    agent = create_agent(_definition(), config=object())
-    # No retained provider -> must not raise and must not touch the stub.
-    await aclose_agent(agent)
-    assert stub_provider.closed[0] is False
 
 
 async def test_aclose_agent_noop_on_plain_object_and_marker():

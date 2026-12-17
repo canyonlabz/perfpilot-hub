@@ -13,6 +13,14 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🔧 5. Files modified (Web-UI upgrade)](#5-files-modified-web-ui-upgrade)
 - [🎯 6. Orchestrator single-voice wait](#6-orchestrator-single-voice-wait)
 - [🔧 7. Files modified (streaming chat + single-voice wait)](#7-files-modified-streaming-chat--single-voice-wait)
+- [💬 8. Longer specialist completion summaries](#8-longer-specialist-completion-summaries)
+- [📋 9. Skill-load log](#9-skill-load-log)
+- [🧩 10. Skills for the remaining agents](#10-skills-for-the-remaining-agents)
+- [🛠️ 11. Script repair subagent](#11-script-repair-subagent)
+- [🧩 12. Agent skills guide](#12-agent-skills-guide)
+- [✅ 13. Phase 2 marked complete](#13-phase-2-marked-complete)
+- [🔧 14. Skill review fixes](#14-skill-review-fixes)
+- [🗂️ 15. Read-only artifact filesystem access](#15-read-only-artifact-filesystem-access)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -163,6 +171,266 @@ did not already handle.
 
 ---
 
+## 💬 8. Longer specialist completion summaries
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+The message injected into the conversation when a specialist task
+completes now keeps up to 2,500 characters of the specialist reply
+(previously 1,000). A post-test summary with KPIs and a report URL was
+being cut mid-sentence.
+
+| File | Changes |
+|------|---------|
+| `agent-framework/backend/services/task_executor.py` | Completion-summary cap raised to 2,500 characters |
+| `tests/agent_framework/services/test_completion_summary_enrichment.py` | Truncation test follows the new cap |
+
+---
+
+## 📋 9. Skill-load log
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+When an agent calls `load_skill`, the server log now records the agent
+name, the skill name, and whether the load succeeded. The skill text is
+not logged.
+
+| File | Changes |
+|------|---------|
+| `agent-framework/backend/core/agent_harness.py` | `skill_loaded` event on `load_skill` |
+| `tests/agent_framework/core/test_agent_harness.py` | Success, failure, and other-tool cases |
+
+---
+
+## 🧩 10. Skills for the remaining agents
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+Analysis, monitoring, reporting, the orchestrator, and the script-agent
+now load procedures on demand the same way the execution-agent loads
+`post-test-results`. Each agent's `INSTRUCTIONS.md` keeps identity and
+guardrails and names the skill to load. Notifications-agent is unchanged.
+
+| Agent | Skills |
+|------|---------|
+| analysis-agent | `analyze-collected-results` |
+| monitoring-agent | `collect-datadog-metrics` |
+| reporting-agent | `generate-performance-report`, `revise-performance-report`, `compare-test-runs` |
+| orchestrator | `route-test-pipeline` |
+| script-agent | `capture-browser-flow`, `convert-har`, `convert-openapi`, `publish-and-smoke`, `debug-jmeter-script` |
+
+Analysis and monitoring `max_tool_rounds` is 12 so a skill load plus the
+procedure still fits.
+
+- **Stage-based routing.** `route-test-pipeline` handles any slice of the
+  lifecycle (for example "analyze run X" or "retest and review") as well
+  as a full run. It delegates only the requested stages, summarizes each
+  result as it completes, and distinguishes interactive sessions (stop
+  for report review) from autonomous A2A runs.
+- **Results collection goes to the execution-agent in plain language**,
+  so it loads `post-test-results` and returns its review. Provision,
+  start, and wait still use composite `tool` dispatch; the wait passes a
+  600-second timeout.
+- **`post-test-results` analyzes both log sources**: the BlazeMeter load
+  generators' JMeter logs and any local JMeter run logs, reported
+  separately because they cover different runs.
+- **Local smoke tests** poll live JMeter status, stop at the first
+  failing sampler, and analyze logs with `log_source="jmeter"`.
+  `debug-jmeter-script` stays on the script-agent until
+  `script-repair-agent` exists.
+
+---
+
+## 🛠️ 11. Script repair subagent
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+Script repairs after a failed smoke test now run in a dedicated
+`script-repair-agent`, which the script-agent invokes as an AG2 subagent
+tool (`Agent.as_tool`, the AG2 1.4-compatible replacement for
+`TaskConfig`). The repair runs inside the script-agent's task, so its
+result returns to the script-agent's reply. The orchestrator and chat are
+not blocked; the script-agent task stays running until the repair ends.
+
+- **New agent folder** `agents/script-repair-agent/` with the four-file
+  pattern, `jmeter` and `perfmemory` gateway tools, and a 100-round cap.
+  It is not in `KNOWN_AGENTS`, so the orchestrator cannot list or
+  delegate to it.
+- **Skill moved and renamed:** the script-agent's `debug-jmeter-script`
+  is now `repair-jmeter-script` on the repair agent. It includes the
+  smoke-to-first-failure loop, PerfMemory session and attempt records,
+  and verifies only fixes a clean smoke proved.
+- **Script-agent tool** `repair_jmeter_script`, called only when the user
+  asks for a fix. The subagent reuses the script-agent's model config,
+  so the existing end-of-task close releases it. If the repair agent
+  cannot be built, the script-agent runs without the tool.
+
+| File | Change |
+|------|--------|
+| `agents/script-repair-agent/*` | New agent: factory, prompt, card, config, `repair-jmeter-script` skill |
+| `agents/script-agent/agent.py` | Registers the subagent tool |
+| `agents/script-agent/INSTRUCTIONS.md` | Repairs section; removed the debug skill |
+| `agents/script-agent/.agents/skills/publish-and-smoke/SKILL.md` | Points at the repair tool |
+| `agent-framework/backend/README.md` | Agent skills folder and the repair subagent |
+
+---
+
+## 🧩 12. Agent skills guide
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+Public guide for the on-demand skills each agent loads.
+
+| File | Changes |
+|------|---------|
+| `docs/agent-framework/agent-skills.md` | New guide: layout, runtime, and the skill catalog |
+| `docs/README.md` | Index link |
+| `agent-framework/README.md` | Link under "Where to learn more" |
+
+---
+
+## ✅ 13. Phase 2 marked complete
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+The public roadmap now records Phase 2 as shipped: Agent Skills and the
+script repair subagent. Multimodality, image generation, decision models,
+built-in tools, and voice stay on the longer-term list.
+
+| File | Changes |
+|------|---------|
+| `ROADMAP.md` | Phase 2 completed; current state and phase summary updated |
+| `README.md` | Roadmap summary, shipped checklist, Script Repair Agent |
+
+---
+
+## 🔧 14. Skill review fixes
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+A static review of the new per-agent skills against the MCP
+implementations surfaced several correctness and safety gaps. These are
+skill and instruction edits only; no MCP or agent code changed.
+
+- **Bounded local smoke (1/1/1).** The JMeter runner executes a JMX at
+  its configured load with no thread override, so a smoke could run a
+  full load locally. The creation skills now set the thread group to
+  1 thread / 1-second ramp-up / 1 loop after generating a script, and
+  the repair skill sets it before the first smoke. The JMX is left at
+  1/1/1 on purpose: BlazeMeter configures the real load at provision and
+  run time and overrides the JMX thread group. `publish-and-smoke` also
+  bounds the smoke by elapsed time.
+- **Push requires an explicit branch.** `github_push_jmx` falls back to
+  the repository's default branch (often `main`) when no branch is
+  given, so `publish-and-smoke` now requires an explicit feature branch
+  and never pushes to `main` or `master`.
+- **Repair records, humans verify.** `repair-jmeter-script` no longer
+  calls `perfmemory_verify_attempt` after a clean smoke — that flag is
+  for human review. It records the fix as `resolved` and closes the
+  session. The hard-coded iteration count is gone (the round cap is
+  config-driven); the no-progress guard now allows up to seven changes
+  on one sampler, and the loop smokes after every retained edit.
+- **Comparison report revision.** `revise-performance-report` carries
+  `report_type="comparison"` through discovery, section save, and
+  assembly, so a comparison revision no longer falls back to single-run
+  paths. It also states that the agent has no filesystem-read tool and
+  must revise from the discovery result and the user's feedback, not
+  from files it cannot open.
+- **Confluence publishing.** The publish step now embeds charts into the
+  page after attaching them, and allows retrying Confluence read calls
+  on transient errors while leaving page create/update non-retried.
+- **Report input visibility.** `generate-performance-report` reports a
+  missing performance-analysis input in its outcome, and
+  `compare-test-runs` reports omitted runs and routes an existing
+  `comparison_id` to revision/publishing instead of re-creating it.
+- **Routing gates on the result.** `route-test-pipeline` gates each
+  transition on the specialist result, not the task status alone (a
+  `completed` task can carry an error or a "no usable results" verdict),
+  explains how to resume from a child task id, treats Datadog as
+  optional, and keeps autonomous publishing behind the reporting-agent's
+  human-approval gate.
+- **Datadog retries.** `collect-datadog-metrics` and the monitoring
+  instructions align on the retry policy: the agent retries transient
+  API failures up to three times (5-second spacing) but not
+  `datadog_load_environment`, which reads local config.
+
+| File | Change |
+|------|--------|
+| `agents/script-agent/.agents/skills/convert-har/SKILL.md` | Set 1/1/1 smoke profile after generation |
+| `agents/script-agent/.agents/skills/convert-openapi/SKILL.md` | Set 1/1/1 smoke profile after generation |
+| `agents/script-agent/.agents/skills/capture-browser-flow/SKILL.md` | Set 1/1/1 smoke profile after generation |
+| `agents/script-agent/.agents/skills/publish-and-smoke/SKILL.md` | Explicit push branch; 1/1/1 confirmation; elapsed-time smoke bound |
+| `agents/script-repair-agent/.agents/skills/repair-jmeter-script/SKILL.md` | 1/1/1 before smoke; no auto verify; no fixed iteration count; no-progress guard to seven; smoke after each retained edit |
+| `agents/script-repair-agent/config.example.yaml` | `max_tool_rounds` 100 → 175 |
+| `agents/reporting-agent/.agents/skills/revise-performance-report/SKILL.md` | Comparison `report_type` threading; no-filesystem wording; Confluence read retry; chart-embed on publish |
+| `agents/reporting-agent/.agents/skills/generate-performance-report/SKILL.md` | Report missing performance-analysis input |
+| `agents/reporting-agent/.agents/skills/compare-test-runs/SKILL.md` | Run-list trigger; omitted runs; route existing `comparison_id` |
+| `agents/orchestrator/.agents/skills/route-test-pipeline/SKILL.md` | Gate on result; resume by child task id; Datadog optional; autonomous-publish approval |
+| `agents/monitoring-agent/.agents/skills/collect-datadog-metrics/SKILL.md` | Retry API tools 3×, not `load_environment` |
+| `agents/monitoring-agent/INSTRUCTIONS.md` | Retry wording aligned; `load_environment` exception |
+| `agents/execution-agent/.agents/skills/post-test-results/SKILL.md` | BlazeMeter re-run retry aligned to 3× |
+| `docs/agent-framework/agent-skills.md` | Repair round cap described as config-driven |
+
+Two gaps remain for a future change, both requiring MCP or agent code
+rather than skills: a bounded-load smoke mode in the JMeter MCP (so a
+smoke does not depend on editing the JMX), and a filesystem-read tool
+for the reporting-agent so a revision can draw on the draft and source
+files.
+
+---
+
+## 🗂️ 15. Read-only artifact filesystem access
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+The execution, script, script-repair, analysis, and reporting agents can now
+inspect the current run's artifact folder using AG2 1.3.2's `FilesystemToolkit`
+in read-only mode: `find_files` to list and `read_file` to read, scoped to
+`artifacts/<test_run_id>/`. An agent can confirm which files exist and read one
+(for example the reporting-agent reading a draft or analysis file to revise from
+real content, or the execution-agent reading a BlazeMeter results CSV to help
+debug a run) without a write path and without reaching another run's folder.
+
+- **Read-only and run-scoped.** `services/filesystem_tools.py` builds the
+  toolkit with `read_only=True` and `base_path = get_artifacts_base() /
+  test_run_id`. The toolkit's path-traversal guard blocks any path that escapes
+  the run folder. Calls are traced to `tool_call_traces` like every other tool,
+  plus a DEBUG `log_event` at registration (off at the INFO production level).
+- **No folder creation, no minting.** Tools attach only when the run folder
+  already exists; a missing folder or an absent `test_run_id` is a graceful
+  no-op (no tools attached).
+- **Per-task wiring.** The specialist runner attaches the tools for
+  script/reporting/analysis after the per-task build; script-agent forwards the
+  `test_run_id` so the script-repair subagent is scoped to the same run.
+- **execution-agent included.** Its intent-based delegation (no `tool` field)
+  runs through the same specialist runner, so it gets the tools for debugging a
+  BlazeMeter run; its composite start/wait/extract dispatch builds no LLM agent
+  and is unaffected. Its "do not inspect the filesystem" rule is narrowed to
+  read-only, run-scoped access.
+- **Instructions + skill.** Each of the four agents gains a duplicated,
+  self-contained `inspect-run-artifacts` skill, and its "do not inspect the
+  filesystem" instruction is narrowed to "do not write/mutate", carving out the
+  read-only, run-scoped toolkit.
+- **Path fix.** `get_artifacts_base()`'s non-Docker branch now resolves to
+  `{repo_root}/mcp-perf-suite/artifacts` (it pointed at `{repo_root}/artifacts`,
+  a leftover from before `mcp-perf-suite` became a subfolder). The in-container
+  `/app/artifacts` path is unchanged.
+
+| File | Change |
+|------|--------|
+| `agent-framework/backend/services/filesystem_tools.py` | New: `register_run_filesystem_tools` (read-only, run-scoped, NEVER-raise); `FILESYSTEM_READ_AGENTS` includes execution-agent |
+| `agent-framework/backend/services/specialist_agents.py` | Attach FS tools for script/reporting/analysis; pass `test_run_id` to the script-agent factory |
+| `agent-framework/backend/agents/script-agent/agent.py` | `test_run_id` param; forwarded to the repair subagent |
+| `agent-framework/backend/agents/script-repair-agent/agent.py` | `test_run_id` param; attaches FS tools |
+| `agent-framework/backend/utils/paths.py` | Local artifacts path fix (`mcp-perf-suite/artifacts`) |
+| `agents/{execution,script,script-repair,analysis,reporting}-agent/.agents/skills/inspect-run-artifacts/SKILL.md` | New skill (duplicated per agent, focus-tailored) |
+| `agents/{execution,script,script-repair,analysis,reporting}-agent/INSTRUCTIONS.md` | Carve out read-only artifact access |
+| `agents/reporting-agent/.agents/skills/revise-performance-report/SKILL.md` | Revise from files read via the toolkit |
+| `docs/agent-framework/agent-skills.md` | Documented the read-only artifact capability |
+| `tests/agent_framework/services/test_filesystem_tools.py` | New: scoping / skip / read-only unit tests |
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -181,4 +449,4 @@ did not already handle.
 
 ---
 
-*Last Updated: December 8, 2026*
+*Last Updated: December 16, 2026*

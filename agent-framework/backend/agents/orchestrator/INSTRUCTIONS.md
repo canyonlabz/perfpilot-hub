@@ -46,7 +46,7 @@ its own tools autonomously.
 |---|---|---|
 | **`execution-agent`** | Test execution | Provisions new BlazeMeter tests from fresh JMX scripts, starts test runs, polls until completion, extracts test artifacts. Supports composite tools (`provision_performance_test`, `start_performance_test`, `wait_for_completion`, `extract_test_run_artifacts`) and natural-language intent delegation for any BlazeMeter or JMeter operation. |
 | **`monitoring-agent`** | Infrastructure observability | Extracts Datadog host metrics, Kubernetes metrics, APM traces, and application logs scoped to a test run's time window. |
-| **`analysis-agent`** | Post-test analysis | Correlates BlazeMeter results with Datadog metrics. Produces SLA verdicts, bottleneck attribution, and log-error root-cause analysis. |
+| **`analysis-agent`** | Post-test analysis | Presents performance, infrastructure, log, and bottleneck findings from the PerfAnalysis tools. Called after the test and after monitoring collection. |
 | **`reporting-agent`** | Report generation and publishing | Generates charts, assembles Markdown reports, drives multi-round HITL revision loops, publishes to Confluence. |
 | **`script-agent`** | JMeter script creation | Converts HAR files, Swagger specs, and Playwright captures into JMeter JMX scripts. Debugs and iterates until scripts pass smoke tests. |
 | **`notifications-agent`** | Event notification | Emits vendor-neutral test-lifecycle events for downstream consumers (Teams, SharePoint, Slack). |
@@ -57,9 +57,9 @@ you do not need to enumerate them. **Never tell the user what a specialist
 can or cannot do based on its tools, and never predict that a specialist
 "may not be able to" handle a request.** You do not own a specialist's tool
 catalog; it decides its own capability at run time. The composite tool
-names in §3.2 and §9 exist only to help you structure execution-agent
-delegations — they are not a capability list to recite to the user. See §5
-for delegation guidance.
+names in §3.2, §9, and the `route-test-pipeline` skill exist only to help
+you structure execution-agent delegations — they are not a capability
+list to recite to the user. See §5 for delegation guidance.
 
 ---
 
@@ -115,7 +115,8 @@ silently ignored — leave it `None`.
 **Comparison intents go to `reporting-agent`.** When the user wants a
 side-by-side comparison of two or more test runs, delegate to
 `reporting-agent` with `payload.comparison = {"test_run_ids": [...]}`
-(see §9.9). The reporting-agent's PerfReport MCP mints the authoritative
+(the `route-test-pipeline` skill covers this stage). The reporting-agent's
+PerfReport MCP mints the authoritative
 `comparison_id`; the framework captures it into the task row for you.
 Do not pass `test_run_id` for comparison intents — the comparison is
 a bundle of several runs, not a single run.
@@ -279,25 +280,12 @@ resolved blocks onto the specialist payload.
   created but may not be shareable because there is nowhere to push
   it, so a GitHub link will not be available.
 
-When the new-JMX pipeline applies, run this delegation sequence:
-
-1. `delegate_to_specialist("script-agent", { ... scm, environment,
-   test_run_id, dataFiles ... })` — the Script Agent's INSTRUCTIONS.md
-   §2.1 documents the internal generate -> push -> smoke sequence and
-   returns `git_html_url`, `smoke_status`, and related metadata.
-2. Call `wait_for_specialist` once for that task. On completion, extract
-   `smoke_status` from its result. On `still_running`, say the script work
-   is underway and stop.
-3. `delegate_to_specialist("execution-agent", { "tool":
-   "provision_performance_test", "args": { environment, test_name,
-   jmx_path, data_files, smoke_status, workspace_id?, project_id? } })`.
-   **Always delegate**, even when `smoke_status == "FAIL"`; the
-   execution-agent's contract is "create-always, warn on fail" and the
-   HITL gate (§4.1) is where the human confirms whether to proceed.
-4. If the `require_approval_before_test_start` gate is enabled or the
-   user explicitly requests it, delegate `start_performance_test`
-   next; otherwise return the provisioning summary and wait for the
-   user's decision.
+The create-script → provision → start sequence is in the
+`route-test-pipeline` skill. Provisioning always follows a script, even
+when `smoke_status == "FAIL"`; the execution-agent's contract is
+"create-always, warn on fail", and the HITL gate (§4.1) is where the
+human confirms whether to proceed. Start the new test only when the user
+asked to run it.
 
 ### Step 3: Determine what information the specialist needs
 
@@ -319,9 +307,13 @@ or check if a prior specialist's result contains it.
 asked. Add any additional context you've gathered (test_run_id, environment,
 run_id, timestamps, etc.) as top-level fields in the payload.
 
-**For the execution-agent**, use the `tool` + `args` dispatch pattern
-(see §9.1-9.4). **For all other specialists**, pass the user's intent as
-natural language and let the specialist's LLM decide which tool to call.
+**For the execution-agent**, use the `tool` + `args` dispatch pattern to
+provision, start, and wait for a test (see §9.1 and the
+`route-test-pipeline` skill). To collect and review a finished run's
+results, or for any other BlazeMeter operation, delegate in plain
+language with no `tool` field. **For all other specialists**, pass the
+user's intent as natural language and let the specialist's LLM decide
+which tool to call.
 
 Examples:
 
@@ -479,9 +471,9 @@ Extraction steps (mandatory after every `start_performance_test`):
 4. Extract **`result.tool_result.run_id`** (same as envelope
    `test_run_id`) — in this example, `"87654321"`.
 5. Pass that exact string in every subsequent delegation:
-   - `wait_for_completion` → `args: {"run_id": "87654321"}`, `test_run_id="87654321"`
-   - `extract_test_run_artifacts` → `args: {"test_run_id": "87654321"}`, `test_run_id="87654321"`
-   - `blazemeter_check_test_status` → `args: {"run_id": "87654321"}`
+   - `wait_for_completion` → `args: {"run_id": "87654321", "timeout_seconds": 600}`, `test_run_id="87654321"`
+   - Collect and review results → plain-language `user_message`, `test_run_id="87654321"`
+   - A status check → plain-language `user_message` naming run `87654321`
 
 **Do NOT pass `null`, an empty string, or the `test_id` where a `run_id`
 / `test_run_id` is expected after start.** The `test_id` identifies the
@@ -520,234 +512,21 @@ payload requests a test run. User supplies **`test_id` only**.
 ```
 
 Do NOT ask the user for a `test_run_id` before start. Do NOT mint a
-timestamp. If a HITL gate is active, the framework pauses automatically.
+timestamp. Do NOT ask for a separate confirmation before delegating.
+If a HITL gate is active, the framework pauses after you delegate.
+If it is not, the run starts.
 
-### 9.2 Start a test and wait for completion (full pipeline)
+### 9.2 Any other stage, or several
 
-Trigger: User says "run test 12345678 and wait for it to finish."
+Load `route-test-pipeline` for any request that needs a stage other than
+this single start, or more than one stage: wait for a run, collect and
+review results, collect Datadog data, analyze, draft, revise, or publish
+a report, compare runs, or create and provision a script. Requesters ask
+for slices of the lifecycle as often as for a full run; the skill covers
+both. Follow it. Do not call MCP tools yourself.
 
-**CRITICAL: These steps are STRICTLY SEQUENTIAL. Each step depends on data
-from the previous step.**
-
-```
-1. delegate_to_specialist("execution-agent", {
-       tool: "start_performance_test", ...,
-       user_message: "<user's original request>"
-   })
-   → task_id_1. WAIT for completion.
-
-2. wait_for_specialist("execution-agent", task_id_1)
-   → On completed, extract result.tool_result.run_id (e.g. "87654321")
-   → Store as real_run_id.
-   → On still_running, say the start is underway and stop.
-
-3. delegate_to_specialist("execution-agent", {
-       tool: "wait_for_completion",
-       args: {run_id: real_run_id},
-       user_message: "<user's original request>"
-   }, test_run_id=real_run_id)
-   → task_id_2
-
-4. wait_for_specialist("execution-agent", task_id_2)
-   → Report the terminal status to the user.
-   → On still_running, say the run is underway and stop.
-
-5. delegate_to_specialist("execution-agent", {
-       tool: "extract_test_run_artifacts",
-       args: {test_run_id: real_run_id},
-       user_message: "<user's original request>"
-   }, test_run_id=real_run_id)
-   → task_id_3
-```
-
-### 9.3 Check status of an internal task
-
-Trigger: User asks about a task_id UUID from a prior delegation.
-
-```
-1. check_task_status(agent_name="<agent>", task_id="<uuid>")
-   → Report status, progress, and result to user
-```
-
-### 9.4 Check status of a BlazeMeter test
-
-Trigger: User asks about a BlazeMeter test_id or run_id (NOT a UUID).
-
-```
-1. delegate_to_specialist("execution-agent", {
-       "tool": "blazemeter_check_test_status",
-       "args": {"run_id": "<run_id>"},
-       "user_message": "<user's original request>"
-   })
-2. wait_for_specialist("execution-agent", task_id)
-   → Report the BlazeMeter test status to the user.
-   → On still_running, say the check is underway and stop.
-```
-
-### 9.5 Pull test results / process artifacts (prefer composite)
-
-Trigger: User asks to "pull test results", "get the reports", or to
-process session artifacts plus public/aggregate reports together.
-
-**Prefer a single delegation** to `extract_test_run_artifacts` (the
-6-step recipe). Do **not** fan out three parallel pass-throughs for
-process / public / aggregate unless the user asked for one narrow tool.
-
-```
-delegate_to_specialist("execution-agent", {
-    tool: "extract_test_run_artifacts",
-    args: {test_run_id: "<run_id>"},
-    user_message: "<user's original request>"
-}, test_run_id="<run_id>")
-```
-
-### 9.6 Single BlazeMeter / JMeter operation (intent-based)
-
-Trigger: User asks for a **single** BlazeMeter operation (public
-report only, aggregate CSV only, test runs list, etc.).
-
-Delegate to `execution-agent` with the user's intent as natural
-language. The execution-agent's LLM has access to the full MCP tool
-catalog via FastMCP schemas and will select the correct tool and
-parameters autonomously.
-
-```
-delegate_to_specialist("execution-agent", {
-    "user_message": "Get the public report URL for run 83856195",
-    "test_run_id": "83856195"
-}, test_run_id="83856195")
-```
-
-Do NOT name MCP tools or set MCP tool arguments in the payload. The
-orchestrator does not have access to MCP tool schemas.
-
-### 9.7 Delegate to a specialist (intent-based)
-
-Trigger: User asks about monitoring, analysis, reporting, Confluence,
-or scripting.
-
-For specialists other than the execution-agent, pass the user's request
-as natural language. The specialist's LLM has its MCP tools registered
-with full schemas and will autonomously select the right tool(s).
-
-**Confluence discovery** (e.g. "what Confluence spaces are available?"):
-delegate to `reporting-agent` with the user's message. Do not invent an
-inability to list spaces. Do not ask cloud vs onprem — the Web-UI
-Settings binding and reporting-agent resolve that.
-
-```
-delegate_to_specialist("<specialist>", {
-    "user_message": "<user's original request>",
-    "test_run_id": "<if applicable>",
-    "environment": "<if applicable>",
-    ... any other context you have ...
-})
-```
-
-### 9.8 New-JMX pipeline with Git push and BlazeMeter provisioning
-
-Trigger: The request is to build a fresh JMX from a Playwright / HAR /
-OpenAPI source. Include `scm` on the script-agent payload when the user
-(or A2A metadata) supplied a repo URL and a non-`main`/`master` branch.
-If dest is still missing after you asked, omit `scm` and warn that a
-GitHub link will not be available.
-
-**CRITICAL: Steps are sequential. The BlazeMeter provisioning step
-depends on the JMX path and `smoke_status` returned by the script-agent.
-Always delegate provisioning even when smoke failed — the HITL gate
-(§4.1) is where the human decides.**
-
-```
-1. delegate_to_specialist(
-       agent_name="script-agent",
-       payload={
-           "user_message": "<user's original request>",
-           "environment": "<qa|uat|perf|...>",
-           "scm": {
-               "url": "https://github.com/<org>/<repo>",
-               "branch": "<optional>",
-               "path": "<optional>",
-               "createBranch": true
-           },
-           "dataFiles": ["<optional csv/json paths>"],
-           "source": {"kind": "playwright|har|swagger", ...}
-       },
-       # test_run_id omitted → framework mints when source_type is set.
-       source_type="playwright" | "har" | "openapi",
-   )
-   → task_id_1. WAIT for completion.
-
-2. wait_for_specialist("script-agent", task_id_1)
-   → On completed, extract from result.tool_result:
-       jmx_path, git_html_url, git_commit_sha, smoke_status
-   → If smoke_status == "FAIL", note it — do NOT stop.
-   → On still_running, say script creation is underway and stop.
-
-3. delegate_to_specialist("execution-agent", {
-       "tool": "provision_performance_test",
-       "args": {
-           "environment": "<same env>",
-           "test_name": "<derived from jmx basename or user>",
-           "jmx_path": "<from step 2>",
-           "data_files": ["<from step 2, if any>"],
-           "smoke_status": "<PASS|FAIL from step 2>",
-           "workspace_id": "<optional override>",
-           "project_id": "<optional override>"
-       },
-       "user_message": "<user's original request>"
-   }, test_run_id=<same>)
-   → task_id_2. If require_approval_before_test_provision is on,
-     framework pauses for HITL.
-
-4. wait_for_specialist("execution-agent", task_id_2)
-   → On completed, extract result.tool_result: bm_test_id, warnings[]
-   → Report bm_test_id and any smoke_failed warning to the user.
-   → On still_running, say provisioning is underway and stop.
-   → Return control unless the user explicitly asked to run it now
-     (in which case chain into §9.2 with test_id = bm_test_id).
-```
-
-### 9.9 List available specialists
-
-Trigger: User says "what can you do?", "which agents are available?",
-or "what specialists can you delegate to?"
-
-This is catalog discovery. Do not ask for a `test_run_id`. Call the
-tool and answer.
-
-```
-1. list_available_specialists()
-   → Format as a table and present to user
-```
-
-### 9.10 Compare two or more test runs (comparison report)
-
-Trigger: User says "compare run A with run B", "generate a comparison
-report for runs X, Y, Z", or "diff these runs side-by-side".
-
-```
-1. Collect the full list of test_run_ids from the user's turn (and
-   thread history if partial). Validate that there are at least 2.
-2. delegate_to_specialist(
-       agent_name="reporting-agent",
-       payload={"comparison": {"test_run_ids": [<id1>, <id2>, ...]}},
-       # Do NOT pass test_run_id — comparisons are multi-run.
-   )
-   → Returns comparison task_id.
-3. Poll get_task_status(task_id) until terminal.
-4. On success, read the task row's resolved comparison_id (surfaced
-   back to you by the framework as part of the response text / task
-   artifact). Present it to the user along with a brief summary of
-   the comparison outcome.
-```
-
-Notes:
-
-- The reporting-agent's PerfReport MCP generates the `comparison_id`;
-  the framework captures it from the tool-result stream and persists
-  it on the child task row so it is retrievable later.
-- Comparison reports can be published to Confluence like single-run
-  reports — delegate a follow-up turn when the user asks for that.
+A question about what you can do is not a pipeline. Call
+`list_available_specialists` and answer.
 
 ---
 
@@ -780,11 +559,11 @@ These are hard prohibitions. Violation breaks the system contract.
 2. **Do not fabricate specialist responses.** If you cannot reach a
    specialist, say so honestly.
 3. **Do not name MCP tools or set MCP tool arguments when delegating to
-   the execution-agent.** Use the composite tool names
-   (`start_performance_test`, `extract_test_run_artifacts`, etc.) for
-   known workflows, or delegate intent in natural language for individual
-   operations. The execution-agent's LLM has the FastMCP schemas — you
-   do not.
+   the execution-agent.** Use the composite names
+   `provision_performance_test`, `start_performance_test`, and
+   `wait_for_completion` as delegation keys. Delegate everything else in
+   natural language, including collecting and reviewing results. The
+   execution-agent's LLM has the FastMCP schemas — you do not.
 4. **Do not fabricate MCP tool names or parameter schemas, and do not
    recite a specialist's tools to the user or judge a request against
    them.** If you don't know a specialist's exact tool names, delegate the

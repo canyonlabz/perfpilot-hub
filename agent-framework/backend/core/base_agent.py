@@ -316,6 +316,10 @@ def create_agent(
     - ``tools`` / ``middleware`` / ``observers`` are injected by the caller
       (MCP tool wiring and HITL / auth / telemetry middleware land in later
       steps).
+    - an optional ``.agents/skills/`` folder inside the agent folder is
+      attached as an AG2 ``SkillPlugin``, so the model sees a catalog of that
+      agent's skills and loads one on demand with ``load_skill``. Agents
+      without the folder get no plugin.
 
     The legacy ``human_input_mode="NEVER"`` has no native equivalent and is
     dropped: an agent with no ``hitl_hook`` simply never requests human input.
@@ -365,6 +369,17 @@ def create_agent(
 
     resolved_prompt = definition.instructions if prompt is None else prompt
 
+    # Absolute path: a relative or missing dir makes AG2 scan the process
+    # working directory instead of this agent's own folder.
+    skills_dir = (Path(definition.folder) / ".agents" / "skills").resolve()
+    plugins: tuple[Any, ...] = ()
+    if skills_dir.is_dir():
+        from ag2.tools import SkillPlugin
+        from ag2.tools.skills import LocalRuntime
+
+        plugins = (SkillPlugin(LocalRuntime(skills_dir)),)
+        log.info("create_agent('%s') attached skills from %s", definition.name, skills_dir)
+
     agent = Agent(
         definition.name,
         resolved_prompt,
@@ -373,6 +388,7 @@ def create_agent(
         tools=tuple(tools),
         middleware=tuple(middleware),
         observers=tuple(observers),
+        plugins=plugins,
     )
 
     # Attach the provider (if we built it) so aclose_agent() can release the

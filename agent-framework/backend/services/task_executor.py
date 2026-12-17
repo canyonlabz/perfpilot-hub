@@ -94,6 +94,11 @@ WEBHOOK_RETRY_ATTEMPTS = 3
 WEBHOOK_BACKOFF_BASE_SECONDS = 1.0
 WEBHOOK_TIMEOUT_SECONDS = 15.0
 
+# Specialist replies pasted into the conversation thread. Long enough for a
+# post-test summary (verdict, KPIs, log findings, and a report URL) without
+# filling the thread with a full tool payload.
+COMPLETION_SUMMARY_MAX_CHARS = 2500
+
 # =============================================================================
 # Push notification: inject completion message into conversation thread
 # =============================================================================
@@ -125,9 +130,9 @@ def _build_completion_summary(task: task_store.AgentTask) -> str:
 
         msg = f"**{agent}** completed successfully."
         if result_snippet:
-            # Truncate very long results for the chat bubble
-            if len(result_snippet) > 1000:
-                result_snippet = result_snippet[:1000] + "..."
+            # Truncate very long results for the chat bubble.
+            if len(result_snippet) > COMPLETION_SUMMARY_MAX_CHARS:
+                result_snippet = result_snippet[:COMPLETION_SUMMARY_MAX_CHARS] + "..."
             msg += f"\n\n{result_snippet}"
         if task.test_run_id:
             msg += f"\n\n*Test run ID: `{task.test_run_id}`*"

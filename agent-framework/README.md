@@ -392,6 +392,8 @@ milestone
   [GitHub](../mcp-perf-suite/github-mcp/)
 - **A2A + Web UI new-JMX pipeline metadata reference:**
   [docs/agent-framework/a2a_new_jmx_pipeline_guide.md](../docs/agent-framework/a2a_new_jmx_pipeline_guide.md)
+- **Agent skills:**
+  [docs/agent-framework/agent-skills.md](../docs/agent-framework/agent-skills.md)
 - **Environment name → BlazeMeter workspace/project + host + cert profile mapping:**
   [backend/config/environments.example.yaml](./backend/config/environments.example.yaml)
 - **Post-test results hub (Streamlit UI):** [streamlit-ui/](../mcp-perf-suite/streamlit-ui/)

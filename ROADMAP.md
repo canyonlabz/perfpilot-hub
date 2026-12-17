@@ -15,6 +15,13 @@
 - **AG2 Orchestrator + specialist agents** — native `ag2.Agent` instances on
   AG2 1.3.2. The Orchestrator delegates to the Script, Execution, Monitoring,
   Analysis, Reporting, and Notifications specialists and tracks their tasks.
+- **Agent Skills** — the Orchestrator and the Script, Execution, Monitoring,
+  Analysis, and Reporting agents load task procedures on demand from
+  `SKILL.md` files. The Notifications agent has none yet. See
+  [Agent Skills](docs/agent-framework/agent-skills.md).
+- **Script repair subagent** — `script-repair-agent` fixes a JMX after a
+  failed smoke test. The Script Agent calls it. The Orchestrator does not
+  delegate to it.
 - **Two entry surfaces:** a **Web UI** built on AG-UI 1.0 / CopilotKit, and an
   **A2A server** (custom implementation, targeting A2A v1.0.0) for
   agent-to-agent integrations. These are kept as separate entry points.
@@ -82,21 +89,28 @@ forward to a follow-on Web-UI enhancements branch.
 
 ---
 
-## 🧠 Phase 2 — AG2 feature expansion (Subagents + Skills)
+## ✅ Phase 2 — AG2 Skills and the script repair subagent (Completed)
 
-**Goal:** Adopt AG2 capabilities the platform does not yet use, starting with
-**Skills for Agents**.
+**Goal:** Give specialists task-specific procedures through AG2 Skills, and
+move JMeter script repair into a dedicated subagent the Script Agent calls.
 
-**Planned:**
+**Status:** ✅ **Completed** on `feature/agent-skills-subagents-and-enhancements`.
 
-- **Agent Skills** — give each specialist task-specific guidance via AG2 Skills.
-- **Multimodality** — agents process images, audio, video, and documents
-  alongside text.
-- **Image generation** — agents create performance charts on demand.
-- **Decision models** — integrate decision engines (e.g., Jev, OpenAI's
-  Decisions API).
-- **Built-in tools** — code execution, web search, file search, bash, and more.
-- **Voice** — speech-to-text and text-to-speech.
+**Scope:**
+
+- ✅ **Agent Skills** — on-demand `SKILL.md` procedures for the Orchestrator
+  and the Script, Execution, Monitoring, Analysis, and Reporting agents.
+  The Notifications agent has none yet. Guide:
+  [docs/agent-framework/agent-skills.md](docs/agent-framework/agent-skills.md).
+- ✅ **Script repair subagent** — `script-repair-agent` repairs a JMX after a
+  failed smoke test. The Script Agent calls it as `repair_jmeter_script`.
+  The Orchestrator does not delegate to it. After the smoke names the failing
+  sampler, the repair agent searches PerfMemory for that same failure on this
+  application before it changes the script.
+- ➡️ **Other AG2 capabilities** — multimodality (images, audio, video,
+  documents), on-demand image generation, decision models, built-in tools
+  (code execution, web search, file search), and voice. Not part of this
+  delivery; they stay on the longer-term list.
 
 See the [AG2 motivation guide](https://docs.ag2.ai/docs/user-guide/motivation/).
 
@@ -135,29 +149,37 @@ message/artifact contracts, per-user isolation, and resume/HITL behavior.
 - **📈 Official OpenTelemetry SDK.** Logging today is OTEL-*shaped* (structlog)
   but not the official SDK. Adopt the OpenTelemetry SDK so logs, traces, and
   metrics export to any OTel-compatible APM — Datadog, New Relic, and others.
+- **🧠 Remaining AG2 capabilities** carried forward from Phase 2:
+  multimodality (images, audio, video, documents), on-demand image
+  generation, decision models, built-in tools (code execution, web search,
+  file search), and voice.
 
 ---
 
 ## 📈 Phase Summary
 
 ```text
-Now      →  AG2 Orchestrator + specialists · AG-UI Web UI + custom A2A ·
+Now      →  AG2 Orchestrator + specialists · Agent Skills · script repair subagent ·
+            AG-UI Web UI + custom A2A ·
             10 first-party MCP servers (8 behind the PerfPilot Hub gateway) + Playwright MCP · FastMCP v3.4.x ·
             structured artifact contracts + durable agent context · Docker + Aspire
 Phase 1  →  ✅ CopilotKit 1.x / @ag-ui/client 1.0.x · streaming chat  (ADO/JIRA binding carried forward)
-Phase 2  →  🧠 AG2 Skills, multimodality, image generation, decision models, built-in tools, voice
+Phase 2  →  ✅ Agent Skills · script repair subagent
+            (multimodality, image generation, decision models, built-in tools, and voice carried forward)
 Phase 3  →  🗄️ FastMCP v4 — Skills, storage/caching, built-in auth, in-UI "Apps"
 Phase 4  →  🔗 Official A2A Python SDK (retire the custom A2A server)
-Future   →  🐝 SwarmChat · 📈 official OpenTelemetry SDK
+Future   →  🐝 SwarmChat · 📈 official OpenTelemetry SDK ·
+            multimodality, image generation, decision models, built-in tools, voice
 ```
 
-Each phase ships on its own feature branch and depends on the AG2 1.3.2 +
-AG-UI 1.0 foundation landing first.
+Phases 1 and 2 have shipped on the AG2 1.3.2 + AG-UI 1.0 foundation. Later
+phases each ship on their own feature branch.
 
 ---
 
 ## 📚 References
 
+- 🧩 [Agent Skills](docs/agent-framework/agent-skills.md)
 - 🤖 [AG2 — motivation & user guide](https://docs.ag2.ai/docs/user-guide/motivation/)
 - 🔌 [FastMCP — getting started](https://gofastmcp.com/docs/getting-started/welcome)
 - 🔗 [A2A Python SDK (`a2a-python`)](https://github.com/a2aproject/a2a-python)

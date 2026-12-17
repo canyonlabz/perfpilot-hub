@@ -62,8 +62,11 @@ def get_artifacts_base() -> Path:
     Both the agent-backend and gateway containers mount the same host
     directory here, so absolute paths are valid across containers.
 
-    Locally, resolves to ``{repo_root}/artifacts/``.
+    Locally, resolves to ``{repo_root}/mcp-perf-suite/artifacts/`` — the host
+    directory the Docker bind mount maps onto ``/app/artifacts``. (The MCP
+    servers live under ``mcp-perf-suite/``; this repository was renamed from
+    ``mcp-perf-suite`` to ``perfpilot-hub`` when that tree became a subfolder.)
     """
     if is_docker():
         return _DOCKER_ARTIFACTS_PATH
-    return get_repo_root() / "artifacts"
+    return get_repo_root() / "mcp-perf-suite" / "artifacts"

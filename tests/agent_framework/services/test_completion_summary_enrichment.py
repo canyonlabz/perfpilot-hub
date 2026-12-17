@@ -132,9 +132,11 @@ def test_summary_field_takes_precedence() -> None:
 # =============================================================================
 
 
-def test_summary_respects_1000_char_truncation() -> None:
-    """Key-field JSON that exceeds 1000 chars should be truncated."""
-    long_sessions = [f"r-v4-session-{i:04d}" for i in range(100)]
+def test_summary_respects_completion_char_limit() -> None:
+    """Key-field JSON past the completion limit should be truncated."""
+    from services.task_executor import COMPLETION_SUMMARY_MAX_CHARS
+
+    long_sessions = [f"r-v4-session-{i:04d}" for i in range(200)]
     task = _make_task(
         result={
             "agent": "execution-agent",
@@ -148,12 +150,11 @@ def test_summary_respects_1000_char_truncation() -> None:
     summary = _build_completion_summary(task)
     # The key-field snippet should be truncated with "..."
     assert "..." in summary
-    # Total snippet (after the header) should not exceed ~1003 chars
-    # (1000 + "...")
+    # Snippet after the header is the limit plus the ellipsis.
     parts = summary.split("completed successfully.")
     assert len(parts) == 2
-    snippet_part = parts[1]
-    assert len(snippet_part.strip()) <= 1010
+    snippet_part = parts[1].strip()
+    assert len(snippet_part) <= COMPLETION_SUMMARY_MAX_CHARS + 3
 
 
 # =============================================================================

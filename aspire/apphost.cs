@@ -1,4 +1,4 @@
-#:sdk Aspire.AppHost.Sdk@13.6.0
+#:sdk Aspire.AppHost.Sdk@17.0.1
 #:property AspireUseCliBundle=true
 #:property UserSecretsId=perfpilot-aspire-apphost
 

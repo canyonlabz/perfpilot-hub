@@ -74,8 +74,11 @@ from services import hitl_gates
 from services.hitl_gates import _parse_arguments, _task_id_from
 from services.helpers.token_context_window import resolve_context_budget_for_agent
 from stores import trace_store
+from utils.logging_config import log_event
 
 log = logging.getLogger(__name__)
+
+_SKILL_LOAD_TOOL = "load_skill"
 
 THROTTLE_SOURCE = "tool-repeat-throttle"
 ROUND_LIMIT_SOURCE = "round-limit"
@@ -274,6 +277,7 @@ class ToolTraceMiddleware(BaseMiddleware):
         try:
             result = await call_next(event, context)
         except Exception as exc:
+            self._log_skill_load(event, ok=False)
             if task_id is not None:
                 error = _error_payload(exc)
                 self._write(
@@ -283,6 +287,7 @@ class ToolTraceMiddleware(BaseMiddleware):
             raise
         if task_id is not None:
             self._record(task_id, event, result, started_ns)
+        self._log_skill_load(event, ok=not isinstance(result, ToolErrorEvent))
         return result
 
     def _record(
@@ -313,6 +318,30 @@ class ToolTraceMiddleware(BaseMiddleware):
             result=result,
             error=error,
             latency_ms=trace_store.measure_latency_ms(started_ns),
+        )
+
+    def _log_skill_load(self, call: ToolCallEvent, *, ok: bool) -> None:
+        """Record that this agent loaded a skill file, without the skill text.
+
+        ``ok`` is whether ``load_skill`` returned the file. It does not mean
+        the agent finished the procedure inside that file. The full skill
+        body stays in the trace row and is not logged.
+        """
+        if call.name != _SKILL_LOAD_TOOL:
+            return
+        args = _parse_arguments(call.arguments)
+        skill_name = args.get("name")
+        if not isinstance(skill_name, str) or not skill_name.strip():
+            skill_name = None
+        log_event(
+            __name__,
+            logging.INFO if ok else logging.WARNING,
+            "skill_loaded",
+            {
+                "agent.name": self._agent_name,
+                "skill.name": skill_name,
+                "skill.loaded": ok,
+            },
         )
 
 

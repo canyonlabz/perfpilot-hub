@@ -3,6 +3,9 @@
     "path": "apphost.cs",
     "language": "csharp"
   },
+  "sdk": {
+    "version": "17.0.1"
+  },
   "profiles": {
     "https": {
       "applicationUrl": "https://localhost:17014;http://localhost:15233",
