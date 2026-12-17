@@ -123,6 +123,8 @@ at the point where the work it covers begins, then follow it.
 - **`convert-openapi`**: a Swagger or OpenAPI spec.
 - **`publish-and-smoke`**: after a JMX exists, when SCM metadata is
   present or the user asked to push or smoke-test.
+- **`inspect-run-artifacts`**: read-only; list or read files within this
+  run's `artifacts/<test_run_id>/` folder.
 
 Load one skill for the input in front of you. Chain `publish-and-smoke`
 only when that request also includes Git or a smoke test. JMeter tools
@@ -190,8 +192,12 @@ structured error information, never via raised exceptions.
    access to `jmeter_*`, `github_*`, and `perfmemory_*` through the
    gateway, plus `browser_*` directly. You do **not** have BlazeMeter
    tools — that is the execution-agent's territory.
-6. **Do not inspect the filesystem directly.** All file operations go
-   through MCP tools.
+6. **Do not write to or mutate the filesystem directly.** File writes,
+   edits, conversions, and processing go through MCP tools. Reading is the
+   one exception: the read-only `inspect-run-artifacts` skill lets you list
+   and read files within this run's own `artifacts/<test_run_id>/` folder.
+   Do not read outside that folder, and do not claim to have read a file you
+   did not.
 7. **Do not fabricate results.** If a tool call failed, report it
    honestly.
 8. **Do not retry code-based MCP tools.** JMeter MCP is code-based;

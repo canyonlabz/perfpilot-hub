@@ -72,6 +72,7 @@ Custom KPI files (`kpi_metrics_*.csv`) are written only when the user names quer
 | Skill | When it loads |
 | --- | --- |
 | `analyze-collected-results` | This agent is asked to analyze a run. That happens after the test has finished and monitoring has collected data |
+| `inspect-run-artifacts` | Read-only: list (`find_files`) or read (`read_file`) files within this run's `artifacts/<test_run_id>/` folder |
 
 The skill presents what the PerfAnalysis tools return. SLA comparison stays in those tools, using `slas.yaml` at three layers: global default, application profile, and per-API override. The agent does not collapse that into one pass/fail for the run.
 
@@ -88,6 +89,7 @@ Reference: `references/analysis-inputs.md`.
 | `generate-performance-report` | Charts and the first Markdown report for one run. Does not publish |
 | `revise-performance-report` | Revise an existing report, or publish after the user approves. Sections come from `report_config.yaml`, not from the user naming them |
 | `compare-test-runs` | Two or more runs, side by side. Does not publish |
+| `inspect-run-artifacts` | Read-only: list (`find_files`) or read (`read_file`) files within this run's `artifacts/<test_run_id>/` folder |
 
 Publishing still waits for an explicit approval. Confluence `mode` is not asked; the MCP resolves it.
 
@@ -101,6 +103,7 @@ Publishing still waits for an explicit approval. Confluence `mode` is not asked;
 | `convert-har` | An HTTP Archive (`.har`) file |
 | `convert-openapi` | A Swagger 2 or OpenAPI 3 spec |
 | `publish-and-smoke` | A JMX already exists and the request includes Git publish or a local smoke test |
+| `inspect-run-artifacts` | Read-only: list (`find_files`) or read (`read_file`) files within this run's `artifacts/<test_run_id>/` folder |
 
 The script agent builds the script. When the user asks to fix a failed smoke, it calls `repair_jmeter_script`. It does not open its own PerfMemory debug session.
 
@@ -111,6 +114,7 @@ The script agent builds the script. When the user asks to fix a failed smoke, it
 | Skill | When it loads |
 | --- | --- |
 | `repair-jmeter-script` | Repairing an existing JMX that failed its smoke test |
+| `inspect-run-artifacts` | Read-only: list (`find_files`) or read (`read_file`) files within this run's `artifacts/<test_run_id>/` folder |
 
 This agent is not in the orchestrator catalog. The script agent runs it as a subagent. The repair smokes to the first failing sampler, then searches PerfMemory with that sampler, the error text, and the response code. A stored fix is applied only when it is that same failure on this application. One change per iteration, then another smoke.
 
@@ -119,6 +123,33 @@ PerfMemory is the record of past issues and the fixes that cleared them, so this
 The round cap is config-driven via `max_tool_rounds` in the agent's config; when it is reached, the loop is force-stopped. There is no fixed iteration count in the skill.
 
 ---
+
+## 🗂️ Reading run artifacts (read-only)
+
+The script, script-repair, analysis, and reporting agents can inspect the
+current run's artifact folder through the `inspect-run-artifacts` skill, which
+exposes AG2's `FilesystemToolkit` in **read-only** mode: `find_files` to list
+and `read_file` to read, scoped to `artifacts/<test_run_id>/`.
+
+Each agent's copy of the skill is tailored to that agent's focus area — it
+points only at the subfolders that agent works with (the script and
+script-repair agents stay within `jmeter/`; the analysis-agent spans the
+upstream `jmeter/`, `blazemeter/`, and `datadog/` plus its own `analysis/`; the
+reporting-agent at `analysis/`, `charts/`, `reports/`, and the BlazeMeter
+aggregate). The two tools are identical across agents; only the guidance
+differs.
+
+The framework attaches those two tools per task (`services/filesystem_tools.py`,
+called from the specialist runner and the script-repair subagent build), scoped
+to the run's own folder. The toolkit's path-traversal guard blocks any path that
+escapes it, so one run cannot read another's files. Writes, edits, and
+processing still go through the MCP tools.
+
+The tools are attached only when the run's folder already exists — the framework
+never creates it and never mints an id here. A brand-new script-creation turn
+may therefore not have them yet; agents operating on an existing run (reporting,
+analysis, repair of a prior run) do. When no `test_run_id` is in scope, no tools
+are attached.
 
 ## ➕ Adding a skill
 

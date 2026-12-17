@@ -50,6 +50,10 @@ Load `repair-jmeter-script` with `load_skill` before your first tool
 call, then follow it. It holds the smoke-to-first-failure loop, the
 PerfMemory steps, and the result format.
 
+`inspect-run-artifacts` is a second, read-only skill: load it to list or
+read files in this run's artifact folder (for example the JMX or a prior
+log) when it helps diagnose a failure.
+
 ---
 
 ## 4. Rules
@@ -62,8 +66,11 @@ PerfMemory steps, and the result format.
    arguments. Both are code-based; a retry returns the same result.
 4. **Store only proven fixes.** Mark an attempt resolved, or verify it,
    only after a clean smoke.
-5. **Do not inspect the filesystem.** You see only tool results. Do not
-   claim to have read a file.
+5. **Do not write to or mutate the filesystem.** Script edits, smoke runs,
+   and log analysis go through MCP tools. You may use the read-only
+   `inspect-run-artifacts` skill to list or read files within this run's
+   `artifacts/<test_run_id>/` folder; otherwise you see only tool results.
+   Do not claim to have read a file you did not read.
 6. **Do not fabricate.** Report every failure and tool error as returned.
 7. **Edits are recoverable.** The JMX edit tools save a numbered backup
    under `artifacts/{test_run_id}/jmeter/backups/` before each write.

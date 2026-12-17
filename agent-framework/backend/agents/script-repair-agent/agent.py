@@ -26,7 +26,7 @@ AGENT_NAME = "script-repair-agent"
 GATEWAY_MCP_NAMESPACES = ["jmeter", "perfmemory"]
 
 
-def build_script_repair_agent(config=None):
+def build_script_repair_agent(config=None, test_run_id=None):
     """Construct and return the PerfPilot Script Repair Agent.
 
     Args:
@@ -35,6 +35,10 @@ def build_script_repair_agent(config=None):
             the parent's ``aclose_agent`` releases it. When ``None``, the
             factory builds and retains a provider from this folder's
             ``llm_provider`` block.
+        test_run_id: Active test run id. When set and the run's artifact
+            folder exists, a read-only, run-scoped filesystem toolkit
+            (``find_files`` / ``read_file``) is attached. ``None`` or a
+            missing folder leaves the agent without those tools.
 
     Returns:
         A native ``ag2.Agent``, or the disabled-marker dict when the
@@ -52,9 +56,13 @@ def build_script_repair_agent(config=None):
         return agent
 
     tool_count = _register_gateway_tools(agent)
+
+    from services.filesystem_tools import register_run_filesystem_tools
+
+    fs_count = register_run_filesystem_tools(agent, test_run_id)
     logger.info(
-        "%s built — %d gateway tools (%s)",
-        AGENT_NAME, tool_count, ", ".join(GATEWAY_MCP_NAMESPACES),
+        "%s built — %d gateway tools (%s) + %d filesystem tools",
+        AGENT_NAME, tool_count, ", ".join(GATEWAY_MCP_NAMESPACES), fs_count,
     )
     return agent
 

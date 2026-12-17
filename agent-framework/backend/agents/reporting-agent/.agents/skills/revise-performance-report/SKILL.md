@@ -44,14 +44,15 @@ look in the wrong place.
 4. Call `perfreport_revise_performance_test_report(run_id)`, again with
    `report_type="comparison"` for a comparison id.
 
-You cannot open the draft or the artifact files — this agent has no
-filesystem-read tool. Write each section's `revised_content` from what
-is actually in hand: the user's feedback, the `additional_context` and
-`revision_guidelines` the discovery result returned, and facts already
-in this conversation. Do not invent a metric, a bottleneck, or an SLA
-figure, and do not claim to have read a report or a data file. If the
-feedback and available context are not enough to revise a section
-faithfully, say so for that section rather than guessing.
+To revise from real content, load `inspect-run-artifacts` and read the
+discovered files within this run's folder — the draft under `reports/` and
+the analysis/metric files the discovery result points to. Those read-only
+tools are scoped to this run; you cannot reach another run. Base each
+section's `revised_content` on those files, the user's feedback, and the
+`additional_context` and `revision_guidelines` from discovery. Do not invent
+a metric, a bottleneck, or an SLA figure, and do not claim to have read a file
+you did not. If the content needed to revise a section faithfully is not
+available, say so for that section rather than guessing.
 
 Return the revised report path and the sections changed, and stop for
 another review. Do not publish in the same turn as a revision unless

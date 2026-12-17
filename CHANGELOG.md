@@ -20,6 +20,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🧩 12. Agent skills guide](#12-agent-skills-guide)
 - [✅ 13. Phase 2 marked complete](#13-phase-2-marked-complete)
 - [🔧 14. Skill review fixes](#14-skill-review-fixes)
+- [🗂️ 15. Read-only artifact filesystem access](#15-read-only-artifact-filesystem-access)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -378,6 +379,52 @@ files.
 
 ---
 
+## 🗂️ 15. Read-only artifact filesystem access
+
+**Branch:** `feature/agent-skills-subagents-and-enhancements`
+
+The script, script-repair, analysis, and reporting agents can now inspect the
+current run's artifact folder using AG2 1.3.2's `FilesystemToolkit` in read-only
+mode: `find_files` to list and `read_file` to read, scoped to
+`artifacts/<test_run_id>/`. An agent can confirm which files exist and read one
+(for example the reporting-agent reading a draft or analysis file to revise from
+real content) without a write path and without reaching another run's folder.
+
+- **Read-only and run-scoped.** `services/filesystem_tools.py` builds the
+  toolkit with `read_only=True` and `base_path = get_artifacts_base() /
+  test_run_id`. The toolkit's path-traversal guard blocks any path that escapes
+  the run folder. Calls are traced to `tool_call_traces` like every other tool,
+  plus a DEBUG `log_event` at registration (off at the INFO production level).
+- **No folder creation, no minting.** Tools attach only when the run folder
+  already exists; a missing folder or an absent `test_run_id` is a graceful
+  no-op (no tools attached).
+- **Per-task wiring.** The specialist runner attaches the tools for
+  script/reporting/analysis after the per-task build; script-agent forwards the
+  `test_run_id` so the script-repair subagent is scoped to the same run.
+- **Instructions + skill.** Each of the four agents gains a duplicated,
+  self-contained `inspect-run-artifacts` skill, and its "do not inspect the
+  filesystem" instruction is narrowed to "do not write/mutate", carving out the
+  read-only, run-scoped toolkit.
+- **Path fix.** `get_artifacts_base()`'s non-Docker branch now resolves to
+  `{repo_root}/mcp-perf-suite/artifacts` (it pointed at `{repo_root}/artifacts`,
+  a leftover from before `mcp-perf-suite` became a subfolder). The in-container
+  `/app/artifacts` path is unchanged.
+
+| File | Change |
+|------|--------|
+| `agent-framework/backend/services/filesystem_tools.py` | New: `register_run_filesystem_tools` (read-only, run-scoped, NEVER-raise) |
+| `agent-framework/backend/services/specialist_agents.py` | Attach FS tools for script/reporting/analysis; pass `test_run_id` to the script-agent factory |
+| `agent-framework/backend/agents/script-agent/agent.py` | `test_run_id` param; forwarded to the repair subagent |
+| `agent-framework/backend/agents/script-repair-agent/agent.py` | `test_run_id` param; attaches FS tools |
+| `agent-framework/backend/utils/paths.py` | Local artifacts path fix (`mcp-perf-suite/artifacts`) |
+| `agents/{script,script-repair,analysis,reporting}-agent/.agents/skills/inspect-run-artifacts/SKILL.md` | New skill (duplicated per agent) |
+| `agents/{script,script-repair,analysis,reporting}-agent/INSTRUCTIONS.md` | Carve out read-only artifact access |
+| `agents/reporting-agent/.agents/skills/revise-performance-report/SKILL.md` | Revise from files read via the toolkit |
+| `docs/agent-framework/agent-skills.md` | Documented the read-only artifact capability |
+| `tests/agent_framework/services/test_filesystem_tools.py` | New: scoping / skip / read-only unit tests |
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -396,4 +443,4 @@ files.
 
 ---
 
-*Last Updated: December 15, 2026*
+*Last Updated: December 16, 2026*

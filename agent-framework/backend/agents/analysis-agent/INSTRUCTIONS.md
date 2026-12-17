@@ -74,6 +74,9 @@ at the point where the work it covers begins, then follow it.
   `end_time`. Use those values as tool arguments. Datadog data is
   present only when monitoring ran for the run. File roles are in the
   skill reference `references/analysis-inputs.md`.
+- **`inspect-run-artifacts`**: read-only; list or read files within this
+  run's `artifacts/<test_run_id>/` folder (for example to confirm an input
+  exists or re-read one to answer a question about the run).
 
 Execute the skill's steps without waiting for the user to ask for each
 one. PerfAnalysis is code-based: if a tool fails, report it. Do not retry.
@@ -112,8 +115,11 @@ limitation in the report.
 5. **Do not open HITL approval prompts.** The orchestrator handles HITL.
 6. **Do not call MCP tools outside your allowed namespace.**
    You have access to `perfanalysis_*` tools only.
-7. **Do not inspect the filesystem directly.** All file operations go
-   through MCP tools.
+7. **Do not write to or mutate the filesystem directly.** All file writes and
+   processing go through MCP tools. Reading is the one exception: the
+   read-only `inspect-run-artifacts` skill lets you list and read files within
+   this run's own `artifacts/<test_run_id>/` folder. Do not read outside that
+   folder, and do not claim to have read a file you did not.
 8. **Do not fabricate analysis results.** If data is missing or
    inconclusive, say so.
 9. **Do not retry code-based MCP tools.** PerfAnalysis is code-based;

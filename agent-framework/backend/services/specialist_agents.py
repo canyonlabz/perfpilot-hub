@@ -1053,13 +1053,16 @@ async def _run_mcp_specialist_agent(
         return envelope
 
     agent: Any = None
+    factory_kwargs: dict = {}
+    if stateful_client_holder is not None:
+        factory_kwargs["stateful_client_holder"] = stateful_client_holder
+    if agent_name == SCRIPT_AGENT_NAME:
+        # script-agent forwards test_run_id to its repair subagent so the
+        # repair's read-only, run-scoped filesystem toolkit is scoped to the
+        # same run. script-agent's own filesystem tools are attached below.
+        factory_kwargs["test_run_id"] = test_run_id
     try:
-        if stateful_client_holder is not None:
-            agent = await asyncio.to_thread(
-                factory, stateful_client_holder=stateful_client_holder,
-            )
-        else:
-            agent = await asyncio.to_thread(factory)
+        agent = await asyncio.to_thread(factory, **factory_kwargs)
     except Exception as exc:
         log.exception("%s agent build failed for task %s", agent_name, task.task_id)
         raise RuntimeError(f"{agent_name} agent build failed: {exc}") from exc
@@ -1070,6 +1073,18 @@ async def _run_mcp_specialist_agent(
             "message": f"{agent_name} is disabled in its config.",
         }
         return envelope
+
+    # Read-only, run-scoped artifact filesystem tools (find_files / read_file)
+    # for the agents granted them. No-op when test_run_id is unset or the run
+    # folder does not exist yet; never raises. The script-repair subagent
+    # attaches its own from build_script_repair_agent (it is not built here).
+    from services.filesystem_tools import (
+        FILESYSTEM_READ_AGENTS,
+        register_run_filesystem_tools,
+    )
+
+    if agent_name in FILESYSTEM_READ_AGENTS:
+        register_run_filesystem_tools(agent, test_run_id)
 
     # ---- Open persistent client for stateful tools --------------------
     stateful_client_ctx = None

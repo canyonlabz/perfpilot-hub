@@ -16,7 +16,7 @@ on it. Use `test_run_id` verbatim.
 ## 1. Data files
 
 When the delegation lists `dataFiles`, the script expects them under
-`artifacts/{test_run_id}/jmeter/data/`. You have no tool that copies
+`artifacts/{test_run_id}/jmeter/testdata_csv/`. You have no tool that copies
 files there. If the smoke fails because a data file is missing, report
 that as the cause so the requester can stage the file.
 

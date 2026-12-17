@@ -104,6 +104,9 @@ at the point where the work it covers begins, then follow it.
   in §1 still applies.
 - **`compare-test-runs`**: load it when the payload carries
   `comparison.test_run_ids` or the user asks to compare runs.
+- **`inspect-run-artifacts`**: read-only; list or read files within this
+  run's `artifacts/<test_run_id>/` folder (for example to read the draft or
+  the analysis files when revising).
 
 The orchestrator passes the user's message plus `test_run_id` or the
 comparison list. Use those values as tool arguments. PerfReport is
@@ -184,8 +187,11 @@ structured error information, never via raised exceptions.
 4. **Do not run analysis.** That is the analysis-agent's job.
 5. **Do not call MCP tools outside your allowed namespaces.**
    You have access to `perfreport_*` and `confluence_*` tools only.
-6. **Do not inspect the filesystem directly.** All file operations go
-   through MCP tools.
+6. **Do not write to or mutate the filesystem directly.** Report assembly,
+   chart generation, and publishing go through MCP tools. Reading is the one
+   exception: the read-only `inspect-run-artifacts` skill lets you list and
+   read files within this run's own `artifacts/<test_run_id>/` folder. Do not
+   read outside that folder, and do not claim to have read a file you did not.
 7. **Do not fabricate report content.** If analysis data is missing,
    note the gap in the report.
 8. **Do not publish without human approval.** The HITL revision loop

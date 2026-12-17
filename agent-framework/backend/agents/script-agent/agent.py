@@ -95,7 +95,10 @@ def _resolve_playwright_url(agent_config: dict) -> str | None:
     return _DEFAULT_PLAYWRIGHT_URL_LOCAL
 
 
-def build_script_agent(stateful_client_holder: dict | None = None):
+def build_script_agent(
+    stateful_client_holder: dict | None = None,
+    test_run_id: str | None = None,
+):
     """Construct and return the PerfPilot Script Agent.
 
     Args:
@@ -105,6 +108,11 @@ def build_script_agent(stateful_client_holder: dict | None = None):
             client instead of per-call connections, preserving browser
             state across turns. When ``None`` (default), all tools use
             per-call connections.
+        test_run_id: Active test run id, forwarded to the repair subagent so
+            its read-only, run-scoped filesystem toolkit is scoped to the same
+            run's artifact folder. ``None`` leaves the repair without those
+            tools. This agent's own filesystem tools are attached by the
+            per-task runner, not here.
 
     Returns a native ``ag2.Agent`` with:
     - JMeter, GitHub, and PerfMemory MCP tools from the gateway
@@ -139,7 +147,7 @@ def build_script_agent(stateful_client_holder: dict | None = None):
             agent, playwright_url, stateful_client_holder,
         )
 
-    repair_registered = _register_repair_subagent(agent)
+    repair_registered = _register_repair_subagent(agent, test_run_id)
 
     total = jmeter_count + playwright_count
     logger.info(
@@ -152,15 +160,16 @@ def build_script_agent(stateful_client_holder: dict | None = None):
     return agent
 
 
-def _register_repair_subagent(agent) -> bool:
+def _register_repair_subagent(agent, test_run_id=None) -> bool:
     """Register the script-repair-agent as an AG2 subagent tool.
 
     ``Agent.as_tool`` runs the repair inside the tool call, so a repair of
     several smoke-and-fix iterations returns its result to this agent's
     turn. The subagent is built with this agent's model config, so the
     ``aclose_agent`` call at the end of the task releases the shared
-    provider. A build failure is logged and leaves the script-agent usable
-    without the tool.
+    provider. ``test_run_id`` is forwarded so the repair's read-only,
+    run-scoped filesystem toolkit is scoped to the same run. A build failure
+    is logged and leaves the script-agent usable without the tool.
     """
     import importlib.util
 
@@ -173,7 +182,9 @@ def _register_repair_subagent(agent) -> bool:
             raise ImportError(f"Cannot build a module spec for {module_path}")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        repair_agent = module.build_script_repair_agent(config=agent.config)
+        repair_agent = module.build_script_repair_agent(
+            config=agent.config, test_run_id=test_run_id,
+        )
     except Exception:
         logger.warning(
             "script-repair-agent could not be built; %s not registered",
