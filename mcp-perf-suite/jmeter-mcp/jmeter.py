@@ -967,11 +967,23 @@ if __name__ == "__main__":
             # Register the prefixed /health route (HTTP transport only).
             register_health_route(mcp, prefix, "perfpilot-mcp-jmeter")
 
+            # Optional: a slow client initialization can outlast Uvicorn's idle
+            # connection timeout (seen with FastMCP 4 on Windows loopback).
+            # Unset by default, so behavior is unchanged unless this is set.
+            http_kwargs = {}
+            keep_alive = os.environ.get("MCP_HTTP_KEEP_ALIVE_SECONDS")
+            if keep_alive:
+                seconds = int(keep_alive)
+                if seconds < 0:
+                    raise ValueError("MCP_HTTP_KEEP_ALIVE_SECONDS must be non-negative")
+                http_kwargs["uvicorn_config"] = {"timeout_keep_alive": seconds}
+
             mcp.run(
                 transport="http",
                 host="0.0.0.0",
                 port=port,
                 path=prefix + "/mcp",
+                **http_kwargs,
             )
         else:
             mcp.run(transport="stdio")
