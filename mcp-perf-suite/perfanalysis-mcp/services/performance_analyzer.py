@@ -11,7 +11,7 @@ from scipy import stats
 from scipy.stats import pearsonr, spearmanr
 import httpx
 from dotenv import load_dotenv
-from fastmcp import Context     # ✅ FastMCP 2.x import
+from fastmcp import Context
 
 from utils.config import (
     load_config,
