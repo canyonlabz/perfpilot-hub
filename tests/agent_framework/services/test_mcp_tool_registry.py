@@ -241,3 +241,25 @@ async def test_code_wrapper_never_raises_returns_error_envelope(monkeypatch):
     payload = json.loads(out)
     assert payload["ok"] is False
     assert payload["error"]["type"] == "RuntimeError"
+
+
+async def test_fastmcp_client_schema_and_error_contract(patch_catalog):
+    from fastmcp import Client, FastMCP
+
+    server = FastMCP("registry-test")
+
+    @server.tool
+    def jmeter_echo(value: str) -> str:
+        return value
+
+    async with Client(server) as client:
+        catalog = await client.list_tools()
+        result = await client.call_tool("jmeter_echo", {}, raise_on_error=False)
+
+    patch_catalog(catalog)
+    agent = _StubAgent()
+    await reg.register_mcp_tools_on_agent(agent, "http://gw/mcp/", ["jmeter"])
+    assert _params_of(agent.tools[0])["required"] == ["value"]
+    error = json.loads(reg._extract_and_normalize(result))
+    assert error["ok"] is False
+    assert error["error"]["mcp_error"]
