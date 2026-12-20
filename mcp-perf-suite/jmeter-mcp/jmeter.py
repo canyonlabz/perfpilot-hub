@@ -1,7 +1,7 @@
 # JMeter MCP Server Script Generator
 # This module generates JMeter JMX files based on network capture JSON files.
 import os
-from fastmcp import FastMCP, Context        # ✅ FastMCP 3.x import
+from fastmcp import FastMCP, Context
 from typing import Optional, Dict, Any
 
 mcp = FastMCP("jmeter")

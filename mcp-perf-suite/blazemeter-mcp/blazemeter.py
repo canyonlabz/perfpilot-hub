@@ -1,6 +1,6 @@
 # blazemeter.py
 import os
-from fastmcp import FastMCP, Context        # ✅ FastMCP 3.x import
+from fastmcp import FastMCP, Context
 from typing import Optional, Dict, Any
 from utils.config import load_config
 
