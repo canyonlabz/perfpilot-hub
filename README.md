@@ -83,7 +83,7 @@ perfpilot-hub/
 │   └── backend/           # Python AG-UI server and A2A server
 ├── aspire/                # .NET Aspire AppHost — recommended local orchestration
 ├── mcp-perf-suite/        # Gateway + all MCP servers
-│   ├── gateway-mcp/       # PerfPilot Hub — unified MCP gateway via FastMCP 3.4.x
+│   ├── gateway-mcp/       # PerfPilot Hub — unified MCP gateway via FastMCP 4.2.10
 │   ├── blazemeter-mcp/    # BlazeMeter API integration (optional)
 │   ├── confluence-mcp/    # Confluence publishing integration (optional)
 │   ├── datadog-mcp/       # Datadog metrics, logs, and APM integration (optional)
@@ -231,7 +231,7 @@ A future end-to-end PerfPilot workflow may look like this:
 | Agent framework              | AG2                              |
 | Agent-to-agent communication | A2A                              |
 | Tool protocol                | MCP                              |
-| MCP gateway                  | FastMCP                          |
+| MCP suite and gateway        | FastMCP 4.2.10                   |
 | Backend APIs                 | Python / FastAPI                 |
 | Browser UI                   | Next.js, React, CopilotKit       |
 | Database                     | PostgreSQL                       |
@@ -250,6 +250,7 @@ A future end-to-end PerfPilot workflow may look like this:
 | -------------------- | ------------------- |
 | MCP Perf Suite       | ✅ Working          |
 | Gateway MCP          | ✅ Working          |
+| FastMCP v4 migration | ✅ Completed        |
 | Agent Framework      | ✅ Working          |
 | A2A Server           | ✅ Working          |
 | AG-UI Backend        | ✅ Working          |
@@ -295,7 +296,7 @@ Docker Compose files are included in `docker/` for building individual images or
 ## 🗺️ Roadmap
 
 PerfPilot is built in phases on the AG2 + AG-UI foundation already in place.
-Phases 1 and 2 are done. Here's the short version — see the full
+Phases 1 through 3 are complete. See the full
 [ROADMAP](ROADMAP.md) for the current state and details.
 
 * **✅ Phase 1 — Web UI upgrade.** CopilotKit 1.x and real-time streaming chat,
@@ -305,8 +306,9 @@ Phases 1 and 2 are done. Here's the short version — see the full
   subagent the Script Agent calls after a failed smoke test. Multimodality,
   on-demand chart images, decision models, built-in tools, and voice are
   carried forward.
-* **🗄️ Phase 3 — FastMCP v4.** Interactive "Apps" rendered right inside the Web
-  UI, tool caching and a storage backend, and built-in auth.
+* **✅ Phase 3 — FastMCP v4.** The MCP suite and gateway now use FastMCP
+  4.2.10. The custom tool registry preserves the existing agent workflows
+  and all 85 gateway tool names across eight namespaces.
 * **🔗 Phase 4 — Official A2A SDK.** Swap the custom A2A server for the
   standards-based A2A Python SDK, and add a downstream client so PerfPilot can
   call other agents.
@@ -322,6 +324,7 @@ Phases 1 and 2 are done. Here's the short version — see the full
 * [x] Specialist agents for scripting, execution, monitoring, analysis, and reporting
 * [x] On-demand Agent Skills for the Pilot and the specialist Copilots
 * [x] Script repair subagent, called by the Script Agent after a failed smoke test
+* [x] FastMCP 4.2.10 upgrade for the MCP suite, gateway, and agent backend
 
 ➡️ Full details and architecture: [ROADMAP.md](ROADMAP.md)
 
