@@ -29,7 +29,7 @@
   `conversation_messages`, and non-transient native AG2 events are persisted to
   `agent_stream_events` (durable event history), keyed per conversation.
 
-### 🔌 MCP suite (FastMCP v3.4.x)
+### 🔌 MCP suite (FastMCP 4.2.10)
 
 - **10 first-party MCP servers** across the lifecycle: JMeter, BlazeMeter,
   Datadog, PerfAnalysis, PerfReport, Confluence, PerfMemory, GitHub, MS Teams,
@@ -116,17 +116,15 @@ See the [AG2 motivation guide](https://docs.ag2.ai/docs/user-guide/motivation/).
 
 ---
 
-## 🗄️ Phase 3 — FastMCP v3 → v4 upgrade
+## ✅ Phase 3 — FastMCP v3 → v4 upgrade (Completed)
 
-**Goal:** Upgrade the MCP suite and the gateway from FastMCP v3.4.x to **v4**.
-
-**Planned:**
-
-- **FastMCP v4 Skills.**
-- **Storage backend + caching** of MCP tools.
-- **Built-in authentication + authorization.**
-- **"Apps"** — interactive tools rendered directly into the Web UI, the biggest
-  change for the user experience.
+- Pinned FastMCP **4.2.10** across the MCP suite, gateway, and agent backend.
+- Updated the custom MCP tool registry to read v4 input schemas and tool
+  errors while preserving the existing AG2 Skills and specialist routing.
+- Added optional HTTP keep-alive configuration for the gateway, JMeter,
+  and BlazeMeter through `MCP_HTTP_KEEP_ALIVE_SECONDS`.
+- Verified all 85 gateway tool names across eight namespaces and 37 tools
+  on the separate Playwright endpoint in the rebuilt Aspire environment.
 
 See the [FastMCP documentation](https://gofastmcp.com/docs/getting-started/welcome).
 
@@ -142,6 +140,10 @@ message/artifact contracts, per-user isolation, and resume/HITL behavior.
 ---
 
 ## 🔭 Exploration & longer-term
+
+- **FastMCP features for future evaluation** include FastMCP Skills,
+  persistent storage and caching, built-in authentication and authorization,
+  and interactive MCP Apps in the Web UI.
 
 - **🐝 SwarmChat — "Slack for Agents."** Investigate a shared, chat-style
   workspace where PerfPilot's agents collaborate and are observable in real
@@ -161,19 +163,19 @@ message/artifact contracts, per-user isolation, and resume/HITL behavior.
 ```text
 Now      →  AG2 Orchestrator + specialists · Agent Skills · script repair subagent ·
             AG-UI Web UI + custom A2A ·
-            10 first-party MCP servers (8 behind the PerfPilot Hub gateway) + Playwright MCP · FastMCP v3.4.x ·
+            10 first-party MCP servers (8 behind the PerfPilot Hub gateway) + Playwright MCP · FastMCP 4.2.10 ·
             structured artifact contracts + durable agent context · Docker + Aspire
 Phase 1  →  ✅ CopilotKit 1.x / @ag-ui/client 1.0.x · streaming chat  (ADO/JIRA binding carried forward)
 Phase 2  →  ✅ Agent Skills · script repair subagent
             (multimodality, image generation, decision models, built-in tools, and voice carried forward)
-Phase 3  →  🗄️ FastMCP v4 — Skills, storage/caching, built-in auth, in-UI "Apps"
+Phase 3  →  ✅ FastMCP 4.2.10 · MCP suite, gateway, and agent backend
 Phase 4  →  🔗 Official A2A Python SDK (retire the custom A2A server)
 Future   →  🐝 SwarmChat · 📈 official OpenTelemetry SDK ·
             multimodality, image generation, decision models, built-in tools, voice
 ```
 
-Phases 1 and 2 have shipped on the AG2 1.3.2 + AG-UI 1.0 foundation. Later
-phases each ship on their own feature branch.
+Phases 1 through 3 are complete on the AG2 1.3.2 + AG-UI 1.0 foundation.
+Phase 4 covers the official A2A Python SDK.
 
 ---
 

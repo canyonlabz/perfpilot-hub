@@ -9,7 +9,7 @@ Core pattern (AG2 1.x native tools):
 
     FastMCP Client.list_tools()
         -> namespace filter (e.g. "datadog_")
-        -> ag2.tools.tool(schema=mcp_tool.inputSchema)(wrapper)  # FunctionTool
+        -> ag2.tools.tool(schema=mcp_tool.input_schema)(wrapper)  # FunctionTool
         -> agent.add_tool(function_tool)   # LLM sees the exact JSON Schema and
                                            # AG2 can invoke the function
 
@@ -25,7 +25,7 @@ Supplying the schema explicitly also means the bare ``**kwargs`` wrapper needs n
 annotation introspection, so these wrappers deliberately avoid typed signatures
 (and this module must not rely on ``from __future__ import annotations``).
 
-No new dependencies: uses ``fastmcp.Client`` (fastmcp>=3.4.2) and the native
+No new dependencies: uses ``fastmcp.Client`` (fastmcp==4.2.10) and the native
 ``ag2.tools.tool`` decorator (ag2 1.3.x), both already in requirements.txt.
 
 Retry policy per the project's ``mcp-error-handling`` rule:
@@ -91,7 +91,7 @@ def _extract_and_normalize(result: Any) -> str:
 
     Handles the shapes documented in FastMCP's response model:
 
-    - ``isError=True`` -> JSON error envelope ``{ok: false, error: {...}}``
+    - ``is_error=True`` -> JSON error envelope ``{ok: false, error: {...}}``
     - ``.data`` attribute (structured return) -> JSON-serialize
     - Single ``TextContent`` in ``.content`` -> extract ``.text``
     - Multiple ``TextContent`` items -> join text values into JSON array
@@ -101,7 +101,7 @@ def _extract_and_normalize(result: Any) -> str:
     structured error envelopes.
     """
     try:
-        if getattr(result, "isError", False):
+        if getattr(result, "is_error", False) or getattr(result, "isError", False):
             content = getattr(result, "content", []) or []
             error_texts = []
             for c in content:
@@ -446,7 +446,9 @@ async def register_mcp_tools_on_agent(
             continue
 
         tool_description = getattr(mcp_tool, "description", "") or tool_name
-        tool_schema = getattr(mcp_tool, "inputSchema", None)
+        tool_schema = getattr(mcp_tool, "input_schema", None)
+        if tool_schema is None:
+            tool_schema = getattr(mcp_tool, "inputSchema", None)
 
         if _is_stateful(tool_name) and stateful_client_holder is not None:
             wrapper = _make_stateful_tool_wrapper(tool_name, stateful_client_holder)

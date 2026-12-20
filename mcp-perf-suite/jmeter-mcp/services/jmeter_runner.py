@@ -1,6 +1,6 @@
 # services/jmeter_runner.py
 
-from fastmcp import Context  # ✅ FastMCP 3.x import
+from fastmcp import Context
 import os
 import subprocess
 import uuid

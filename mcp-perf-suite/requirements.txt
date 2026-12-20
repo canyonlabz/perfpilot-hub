@@ -10,7 +10,7 @@
 # - perfreport-mcp/requirements.txt
 
 # Core MCP framework
-fastmcp>=2.11.2
+fastmcp==4.2.10
 
 # HTTP client for API calls
 httpx>=0.28.1

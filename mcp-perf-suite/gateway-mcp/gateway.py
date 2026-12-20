@@ -101,8 +101,19 @@ if __name__ == "__main__":
             # Register the prefixed /health route (HTTP transport only).
             register_health_route(gateway, prefix, "perfpilot-mcp-gateway")
 
+            # Slow client initialization can outlast Uvicorn's idle connection
+            # timeout. Keep this separate from tool execution timeouts.
+            keep_alive = os.environ.get("MCP_HTTP_KEEP_ALIVE_SECONDS")
+            uvicorn_config = {}
+            if keep_alive:
+                seconds = int(keep_alive)
+                if seconds < 0:
+                    raise ValueError("MCP_HTTP_KEEP_ALIVE_SECONDS must be non-negative")
+                uvicorn_config["timeout_keep_alive"] = seconds
+
             gateway.run(
                 transport="http",
+                uvicorn_config=uvicorn_config,
                 host=os.environ.get("HTTP_HOST", server_cfg.get("host", "0.0.0.0")),
                 port=port,
                 path=prefix + "/mcp",

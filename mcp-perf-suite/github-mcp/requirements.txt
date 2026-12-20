@@ -1,7 +1,7 @@
 # github-mcp Server Dependencies
 
 # Core MCP framework
-fastmcp>=3.4.2,<4
+fastmcp==4.2.10
 
 # HTTP client for GitHub REST API calls
 httpx>=0.28.1

@@ -220,6 +220,7 @@ for the full context and additional per-image behavior.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
+| Windows editor shows no tools or reports `Invalid character in chunk size` | Norton Safe Web may be interfering with local HTTP streaming | [Check the loopback exclusion and verify tool discovery](../../docs/troubleshooting/norton-360-playwright-mcp.md) |
 | Chromium fails to load HTTPS pages with `NET::ERR_CERT_AUTHORITY_INVALID` | Corporate CA not imported into Chromium NSS database | Rebuild with `ENABLE_CORP_CA=true` — the Dockerfile handles the `certutil` import automatically |
 | mTLS-protected sites reject the browser | `PLAYWRIGHT_CERT_FILE` not set or the referenced file is missing from `docker/certs/playwright/` | Verify the file exists and the basename matches `PLAYWRIGHT_CERT_FILE`; verify `PLAYWRIGHT_CERT_PASSPHRASE` unlocks the `.p12` |
 | HAR / trace files not appearing on the host | `../../.playwright-mcp` folder missing at the repo root | Create the folder: `mkdir -p ../../.playwright-mcp` |

@@ -2,9 +2,9 @@
 name = "github-mcp"
 version = "0.1.0"
 description = "GitHub MCP Server for pushing JMX scripts and data files to a repo/branch/path chosen by the caller"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-    "fastmcp>=3.4.2,<4",
+    "fastmcp==4.2.10",
     "httpx>=0.28.1",
     "python-dotenv>=1.0.0",
     "pyyaml>=6.0",

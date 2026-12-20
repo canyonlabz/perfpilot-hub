@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Tuple, Optional, Union
 from dotenv import load_dotenv
 from pathlib import Path
-from fastmcp import FastMCP, Context    # ✅ FastMCP 2.x import
+from fastmcp import FastMCP, Context
 from utils.config import load_config
 from utils.datadog_config_loader import load_environment_json, load_custom_queries_json
 from services.datadog_api import get_auth_headers

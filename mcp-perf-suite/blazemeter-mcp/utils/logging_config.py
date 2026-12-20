@@ -33,8 +33,9 @@ def _otel_shape(_, __, event_dict):
 class _ClosedResourceTeardownFilter(logging.Filter):
     """Suppress MCP streamable-HTTP session teardown ClosedResourceError.
 
-    FastMCP 3.4.x still logs standalone SSE writer ClosedResourceError at
-    ERROR on DELETE. Upstream MCP SDK treats that teardown as expected.
+    The MCP SDK logs ClosedResourceError at ERROR on DELETE for standalone
+    SSE writer teardown. The SDK treats this as expected behavior.
+    Retained during FastMCP 4.2.10 migration until proven unnecessary.
     This is log hygiene only — not an application failure.
     """
 

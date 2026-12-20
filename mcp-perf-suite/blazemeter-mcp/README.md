@@ -1,6 +1,6 @@
 # BlazeMeter MCP Server
 
-Welcome to the BlazeMeter MCP Server! 🎉 This is a Python-based MCP server built with **FastMCP 3.4.x** to interact easily with BlazeMeter’s API for performance testing lifecycle management.
+Welcome to the BlazeMeter MCP Server! 🎉 This is a Python-based MCP server built with **FastMCP 4.2.10** to interact easily with BlazeMeter’s API for performance testing lifecycle management.
 
 ---
 
@@ -431,5 +431,5 @@ Feel free to open issues or submit pull requests!
 
 ---
 
-Created with ❤️ using FastMCP 3.4.x and BlazeMeter APIs
+Created with ❤️ using FastMCP 4.2.10 and BlazeMeter APIs
 

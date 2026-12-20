@@ -1,5 +1,7 @@
 # Norton 360 SSL Interception — Node.js / npm / Python / uv / MCP Startup Failures
 
+If Playwright is already listening on port 8117 and tool discovery fails with a chunked HTTP error, see [Playwright MCP discovery with Norton Safe Web](norton-360-playwright-mcp.md).
+
 This guide addresses SSL/TLS certificate verification failures caused by Norton 360's
 Web/Mail Shield intercepting HTTPS traffic on Windows. This affects:
 

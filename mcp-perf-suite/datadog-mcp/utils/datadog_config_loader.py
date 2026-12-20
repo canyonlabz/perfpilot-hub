@@ -3,7 +3,7 @@
 import json
 import os
 from typing import Dict, Any, Optional
-from fastmcp import Context    # ✅ FastMCP 3.x import
+from fastmcp import Context
 from utils.config import load_config
 
 config = load_config()

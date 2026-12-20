@@ -1,4 +1,4 @@
-fastmcp>=3.4.2,<4
+fastmcp==4.2.10
 starlette>=1.2.1
 psycopg2-binary>=2.9.11
 pgvector>=0.4.2

@@ -263,6 +263,10 @@ Open the frontend at the port shown for `perfpilot-ui` in the Aspire dashboard.
 
 ## 🧰 Troubleshooting
 
+### Playwright starts but the editor shows no tools
+
+On Windows with Norton 360, check the [Safe Web exclusion and Playwright MCP URL](../troubleshooting/norton-360-playwright-mcp.md).
+
 ### Aspire dashboard won't start / HTTPS errors
 
 Run the one-time cert setup:

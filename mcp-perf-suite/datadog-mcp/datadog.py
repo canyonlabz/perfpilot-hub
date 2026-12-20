@@ -2,7 +2,7 @@
 from typing import Optional, Dict, Any, List
 import json
 import os
-from fastmcp import FastMCP, Context    # ✅ FastMCP 3.x import
+from fastmcp import FastMCP, Context
 from services.datadog_api import (
     load_environment_json, 
     collect_host_metrics,

@@ -21,6 +21,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [✅ 13. Phase 2 marked complete](#13-phase-2-marked-complete)
 - [🔧 14. Skill review fixes](#14-skill-review-fixes)
 - [🗂️ 15. Read-only artifact filesystem access](#15-read-only-artifact-filesystem-access)
+- [✅ 16. FastMCP v4 upgrade completed](#16-fastmcp-v4-upgrade-completed)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -431,6 +432,26 @@ debug a run) without a write path and without reaching another run's folder.
 
 ---
 
+<a id="16-fastmcp-v4-upgrade-completed"></a>
+
+## ✅ 16. FastMCP v4 upgrade completed
+
+Phase 3 is complete as of December 20, 2026. The MCP suite, gateway, and
+agent backend now use **FastMCP 4.2.10**. The rebuilt Aspire services were
+validated with **MCP Python SDK 2.4.0**.
+
+- Updated the custom registry to handle v4 tool schemas and error responses.
+  All 85 gateway tool names remain available across eight namespaces.
+- Added optional `MCP_HTTP_KEEP_ALIVE_SECONDS` support to the gateway,
+  JMeter, and BlazeMeter. Existing server defaults apply when it is unset.
+- Updated GitHub MCP package metadata to require Python 3.12 or later.
+- Added regression coverage for tool discovery, schemas, and hidden tools.
+  All 611 tests passed. Smoke checks covered BlazeMeter workspace and project
+  discovery, JMeter script inspection, PerfAnalysis on historical results,
+  and PerfReport template discovery.
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -449,4 +470,4 @@ debug a run) without a write path and without reaching another run's folder.
 
 ---
 
-*Last Updated: December 16, 2026*
+*Last Updated: December 20, 2026*

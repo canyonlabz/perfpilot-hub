@@ -3,7 +3,7 @@ import os
 import json
 import urllib.parse
 from typing import Dict, List, Optional, Any
-from fastmcp import Context  # ✅ FastMCP 2.x import
+from fastmcp import Context
 
 from utils.config import load_config, load_jmeter_config
 
