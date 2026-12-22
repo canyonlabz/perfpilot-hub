@@ -37,7 +37,10 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 
 COPY docker/blazemeter-mcp/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+ARG BLAZEMETER_DASHBOARD=false
+RUN if [ "$BLAZEMETER_DASHBOARD" = true ]; then \
+      pip install --no-cache-dir -r requirements.txt 'fastmcp[apps]==4.2.10' 'prefab-ui==0.22.0' && pip check; \
+    else pip install --no-cache-dir -r requirements.txt; fi
 
 COPY mcp-perf-suite/blazemeter-mcp/ ./blazemeter-mcp/
 COPY docker/blazemeter-mcp/config/config.yaml ./blazemeter-mcp/config.yaml

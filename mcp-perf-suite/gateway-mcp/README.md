@@ -152,7 +152,9 @@ servers:
 
 ## 🏷️ Namespace Mapping
 
-All tools are namespaced with their server prefix:
+All tools are namespaced with their server prefix. Resource URIs, including
+MCP App UI resources advertised in tool metadata, receive the same namespace
+path segment so a client can read the URI returned by `tools/list`:
 
 | Server | Namespace | Example Tool |
 |--------|-----------|--------------|

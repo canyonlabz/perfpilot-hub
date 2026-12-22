@@ -22,6 +22,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🔧 14. Skill review fixes](#14-skill-review-fixes)
 - [🗂️ 15. Read-only artifact filesystem access](#15-read-only-artifact-filesystem-access)
 - [✅ 16. FastMCP v4 upgrade completed](#16-fastmcp-v4-upgrade-completed)
+- [📁 17. MCP server layout](#17-mcp-server-layout)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -452,6 +453,16 @@ validated with **MCP Python SDK 2.4.0**.
 
 ---
 
+<a id="17-mcp-server-layout"></a>
+
+## 📁 17. MCP server layout
+
+The [MCP server layout guide](docs/engineering/mcp-servers/README.md) documents
+the single Python entrypoint convention and where to place supporting modules,
+feature packages, and tests.
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -470,4 +481,4 @@ validated with **MCP Python SDK 2.4.0**.
 
 ---
 
-*Last Updated: December 20, 2026*
+*Last Updated: December 21, 2026*

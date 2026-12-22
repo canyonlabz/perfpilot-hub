@@ -28,6 +28,7 @@ from fastmcp import FastMCP
 from fastmcp.server import create_proxy
 
 from utils.config import load_config
+from utils.tool_namespace import UiResourceNamespace
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +73,12 @@ def _mount_remotes() -> None:
             log.info("gateway: skipping %s (no URL configured)", namespace)
             continue
         try:
-            gateway.mount(create_proxy(url), namespace=namespace)
+            proxy = create_proxy(url)
+            # FastMCP namespaces listed resources, but not tool UI metadata.
+            # Project each mount's advertised UI URI with that mount's namespace
+            # so a host can read the same address resources/list returns.
+            proxy.add_transform(UiResourceNamespace(namespace))
+            gateway.mount(proxy, namespace=namespace)
             log.info("gateway: mounted %s -> %s", namespace, url)
             mounted += 1
         except Exception as exc:  # pragma: no cover - defensive

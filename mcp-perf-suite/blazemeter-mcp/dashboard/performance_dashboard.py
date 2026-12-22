@@ -1,0 +1,96 @@
+"""Prefab entry point for a read-only BlazeMeter snapshot."""
+from pathlib import Path
+from typing import Any
+
+from fastmcp.exceptions import ToolError
+from fastmcp.tools import ToolResult
+from prefab_ui.app import PrefabApp
+from prefab_ui.components import Card, Column, Grid, Heading, Metric, Tab, Tabs, Text
+from prefab_ui.components.charts import ChartSeries, LineChart
+
+from utils.config import load_config
+
+from .artifacts import RUN, read_snapshot
+from .timeline import read_timeline
+from .transactions import transactions
+
+
+def overview(total: dict[str, Any], points: list[dict[str, Any]]) -> None:
+    metrics = [
+        ("Peak users", total.get("concurrency"), "VU"),
+        ("Throughput", total["Throughput"], "hits/s"),
+        ("Error rate", 100 * total["Errors"] / total["Samples"], "%"),
+        ("Mean response", total["Mean"], "ms"),
+        ("P90 response", total["P90"], "ms"),
+    ]
+    with Grid(columns={"default": 2, "sm": 3, "lg": 5}, gap=3):
+        for label, value, unit in metrics:
+            if value is not None:
+                with Card(css_class="p-3"):
+                    Metric(label=f"{label} ({unit})", value=f"{round(value, 2):g}")
+    if not points:
+        Text("Timeline unavailable · Only the aggregate export is present.")
+        return
+    with Grid(columns={"default": 1, "lg": 2}, gap=3):
+        with Card(css_class="p-4"):
+            Heading("Load", level=3)
+            LineChart(data=points, xAxis="minute", height=220, showDots=True, animate=False,
+                      series=[ChartSeries(dataKey="users", label="Peak VU", color="#7854db"),
+                              ChartSeries(dataKey="hits", label="Hits/s", color="#0a947c"),
+                              ChartSeries(dataKey="errors", label="Errors/min", color="#dc4545")])
+        with Card(css_class="p-4"):
+            Heading("P90 response time", level=3)
+            LineChart(data=points, xAxis="minute", height=220, showDots=True, animate=False,
+                      series=[ChartSeries(dataKey="p90", label="P90 (ms)", color="#d77910")])
+    Text("Requests by minute · " + "   /   ".join(f"{p['minute']} — {p['count']}" for p in points))
+    Text("P90 uses the nearest rank within each UTC minute. Rates use 60 seconds even for "
+         "partial minutes. Cards use the run aggregate.", css_class="text-sm text-muted-foreground")
+
+
+def timeline_report(points: list[dict[str, Any]]) -> None:
+    if not points:
+        Text("Timeline unavailable · Only the aggregate export is present.")
+        return
+    Text("All requests · UTC minutes · Rates include partial minutes as full 60-second intervals.")
+    with Grid(columns={"default": 1, "lg": 2}, gap=3):
+        for key, title, unit, color in (
+            ("errorRate", "Failed requests", "Errors/s", "#dc4545"),
+            ("mean", "Average response time", "Mean (ms)", "#d77910"),
+            ("hits", "Total throughput", "Hits/s", "#0a947c"),
+            ("users", "Virtual users", "Peak VU", "#7854db"),
+        ):
+            with Card(css_class="p-4"):
+                Heading(title, level=3)
+                LineChart(data=points, xAxis="minute", height=180, showDots=True, animate=False,
+                          series=[ChartSeries(dataKey=key, label=unit, color=color)])
+
+
+def show_test_run_dashboard(run_id: str) -> ToolResult:
+    """Explore load, response times and transaction percentiles for saved run 84264638."""
+    if run_id != RUN:
+        raise ToolError("Only the approved saved run is available.")
+    root = Path(load_config()["artifacts"]["artifacts_path"])
+    total, rows = read_snapshot(root)
+    window, points = read_timeline(root, total)
+    with Column(gap=4) as view:
+        Text(f"BLAZEMETER   /   SAVED RUN {RUN}", css_class="text-xs font-semibold tracking-wide")
+        Heading("Product Store · Load test", level=2)
+        duration = f" · {total['duration']:g} s" if "duration" in total else ""
+        Text(f"{total['Samples']} samples · {len(rows)} transactions{duration} · P95 {total['P95']:g} ms")
+        if window:
+            Text(f"Sample window · {window}")
+        with Tabs(value="Summary"):
+            with Tab("Summary"):
+                with Column(gap=4):
+                    overview(total, points)
+            with Tab("Timeline Report"):
+                with Column(gap=4):
+                    timeline_report(points)
+            with Tab("Request Stats"):
+                with Column(gap=4):
+                    transactions(rows)
+    return ToolResult(
+        content=f"Run {RUN} · {total['Samples']} samples, {total['Errors']} errors, "
+                f"mean {total['Mean']:.2f} ms, P95 {total['P95']:g} ms. P90 {total['P90']:g} ms.",
+        structured_content=PrefabApp(view=view),
+    )

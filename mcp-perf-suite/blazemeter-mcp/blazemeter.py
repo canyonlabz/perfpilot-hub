@@ -29,6 +29,14 @@ from services.blazemeter_api import (
 
 mcp = FastMCP("blazemeter")
 
+if os.getenv("BLAZEMETER_DASHBOARD") == "1":
+    if os.getenv("PREFAB_RENDERER_URL"):
+        raise RuntimeError("The saved dashboard requires the bundled renderer")
+    os.environ["PREFAB_BUNDLED_RENDERER"] = "1"
+    from dashboard.performance_dashboard import show_test_run_dashboard
+
+    mcp.tool(app=True)(show_test_run_dashboard)
+
 @mcp.tool
 async def get_workspaces() -> str:
     """
@@ -435,7 +443,7 @@ async def create_test(
 async def upload_test_files(
     test_id: str,
     paths: list,
-    ctx: Context = None,
+    ctx: Optional[Context] = None,
 ) -> dict:
     """Attach one or more local files to an existing BlazeMeter test.
 

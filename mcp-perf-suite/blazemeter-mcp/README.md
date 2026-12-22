@@ -229,40 +229,38 @@ Companion MCPs:
 
 ## 📊 Result Summary Example
 
-When you call `get_run_results(run_id)`, the server returns a user-friendly summary including:
+When you call `get_run_results(run_id)`, the server returns a structured summary dict including:
 
 - Test name, test and run IDs  
 - Start and end times, duration  
 - Max virtual users  
 - Sample counts (total, passed, failed, errors)  
 - Aggregate response times (min, max, avg, 90th percentile)  
+- Session IDs for artifact download  
+
+If retrieval fails, the tool returns a dict with `error` and `status: "failed"`.
 
 Example summary snippet:
 
-```
-
-BlazeMeter Test Run Summary
-===========================
-Test Name: My Load Test
-Test ID: 98765
-Run ID: 1234567
-
-Start Time: 2025-08-21 19:08:00 UTC
-End Time: 2025-08-21 19:38:00 UTC
-Duration: 1800s
-Max Virtual Users: 1000
-
-Samples Total: 256000
-Pass Count: 254788
-Fail Count: 1212
-Error Count: 1212
-
-Response Time (ms):
-Min: 88
-Max: 8500
-Avg: 340
-90th Percentile: 560
-
+```json
+{
+  "run_id": "1234567",
+  "test_id": "98765",
+  "test_name": "My Load Test",
+  "start_time": "2025-08-21 19:08:00 UTC",
+  "end_time": "2025-08-21 19:38:00 UTC",
+  "duration_seconds": 1800,
+  "max_virtual_users": 1000,
+  "samples_total": 256000,
+  "pass_count": 254788,
+  "fail_count": 1212,
+  "error_count": 1212,
+  "response_time_min_ms": 88,
+  "response_time_max_ms": 8500,
+  "response_time_avg_ms": 340,
+  "response_time_p90_ms": 560,
+  "sessions_id": ["r-abc123"]
+}
 ```
 
 ---

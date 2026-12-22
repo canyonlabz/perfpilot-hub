@@ -8,6 +8,8 @@ re-verified; backend entries unchanged from the November 22, 2026 baseline)
 This document records PerfPilot's technology baseline and the official references
 to consult when changing an integration. See [Development workflow](development-workflow.md)
 for coding, testing, logging, and documentation conventions.
+See the [MCP server layout](mcp-servers/README.md) for file placement and
+package organization.
 
 Declared requirements below were read from
 `agent-framework/backend/requirements.txt` and `pyproject.toml` on
