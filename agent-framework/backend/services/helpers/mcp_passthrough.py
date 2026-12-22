@@ -40,6 +40,33 @@ def _is_validation_error(exc: Exception) -> bool:
     return any(marker in msg for marker in _VALIDATION_ERROR_MARKERS)
 
 
+def run_summary_failure(payload: Any) -> dict | None:
+    """Recognize BlazeMeter application failures without forwarding raw details."""
+    if not isinstance(payload, dict):
+        return None
+    for data in (payload, payload.get("result")):
+        if not isinstance(data, dict) or not (data.get("status") == "failed" or data.get("error")):
+            continue
+        message = data.get("error")
+        error = {
+            "type": "BlazeMeterSummaryError",
+            "message": message if isinstance(message, str) and message else "BlazeMeter summary retrieval failed.",
+        }
+        for field in ("error_code", "http_status", "retryable"):
+            if field in data:
+                error[field] = data[field]
+        return error
+    return None
+
+
+def _passthrough_result(tool_name: str, payload: Any, attempt: int) -> dict:
+    if tool_name == "blazemeter_get_run_results":
+        failure = run_summary_failure(payload)
+        if failure:
+            return {"ok": False, "tool": tool_name, "error": failure, "attempts": attempt}
+    return {"ok": True, "tool": tool_name, "result": payload, "attempts": attempt}
+
+
 def extract_sessions_id_from_mcp_payload(payload: Any) -> list[str]:
     """Pull the load-generator ``sessions_id`` list from an MCP result."""
     data = payload
@@ -97,7 +124,7 @@ async def call_mcp_tool_passthrough_for_specialist(
                 else:
                     content = getattr(result, "content", None) or []
                     payload = getattr(content[0], "text", None) if content else str(result)
-                return {"ok": True, "tool": tool_name, "result": payload, "attempts": attempt}
+                return _passthrough_result(tool_name, payload, attempt)
             except PermissionError:
                 raise
             except McpPreflightError as e:
@@ -169,7 +196,7 @@ async def call_mcp_tool_passthrough(tool_name: str, args: dict) -> dict:
                 else:
                     content = getattr(result, "content", None) or []
                     payload = getattr(content[0], "text", None) if content else str(result)
-                return {"ok": True, "tool": tool_name, "result": payload, "attempts": attempt}
+                return _passthrough_result(tool_name, payload, attempt)
             except PermissionError:
                 raise
             except McpPreflightError as e:
@@ -248,18 +275,20 @@ async def passthrough_process_session_artifacts(args: dict) -> dict:
             "blazemeter_get_run_results",
             {"run_id": run_id.strip()},
         )
-        if not summary.get("ok"):
+        upstream = (run_summary_failure(summary.get("result")) if summary.get("ok")
+                    else summary.get("error"))
+        if not summary.get("ok") or upstream:
             return {
                 "ok": False,
                 "tool": "blazemeter_process_session_artifacts",
                 "error": {
-                    "type": "MissingSessionsId",
+                    "type": "SummaryLookupFailed",
                     "message": (
                         "sessions_id was not provided and "
                         "blazemeter_get_run_results failed while "
                         "auto-fetching it."
                     ),
-                    "upstream": summary.get("error"),
+                    "upstream": upstream,
                 },
                 "attempts": summary.get("attempts", 0),
             }

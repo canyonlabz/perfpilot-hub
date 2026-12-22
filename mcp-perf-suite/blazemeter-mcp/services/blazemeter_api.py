@@ -7,6 +7,7 @@ import zipfile
 import shutil
 import json
 import csv
+import logging
 from datetime import datetime
 from typing import Dict, Any, List, Union
 from dotenv import load_dotenv
@@ -244,6 +245,19 @@ async def get_test_status(run_id: str, ctx: Context) -> dict:
             "has_error": True
         }
 
+def _summary_failure(
+    code: str, message: str, *, http_status: int | None = None, retryable: bool = False
+) -> Dict[str, Any]:
+    """Keep raw exceptions, URLs and credentials out of both MCP content channels."""
+    logging.getLogger(__name__).warning(
+        "blazemeter.summary.failed", extra={"error_code": code, "http_status": http_status}
+    )
+    failure = {"status": "failed", "error": message, "error_code": code, "retryable": retryable}
+    if http_status is not None:
+        failure["http_status"] = http_status
+    return failure
+
+
 async def get_results_summary(run_id: str, ctx: Context) -> Dict[str, Any]:
     """
     Fetch and format a summary report for the BlazeMeter test run, merging
@@ -271,13 +285,17 @@ async def get_results_summary(run_id: str, ctx: Context) -> Dict[str, Any]:
         async with httpx.AsyncClient(verify=verify_ssl, timeout=HTTP_TIMEOUT_SECONDS) as client:
             # 1. Fetch main test run (master) info
             master_url = f"{BLAZEMETER_API_BASE}/masters/{run_id}"
-            master_resp = await client.get(master_url, headers=await get_headers(), timeout=30.0)
+            try:
+                headers = await get_headers()
+            except Exception:
+                return _summary_failure("CREDENTIAL_LOOKUP_FAILED", "Could not resolve BlazeMeter credentials.")
+            master_resp = await client.get(master_url, headers=headers, timeout=30.0)
             master_resp.raise_for_status()
             master = master_resp.json().get("result", {})
 
             # 2. Fetch summary statistics (aggregated metrics per run)
             summary_url = f"{BLAZEMETER_API_BASE}/masters/{run_id}/reports/default/summary"
-            summary_resp = await client.get(summary_url, headers=await get_headers(), timeout=30.0)
+            summary_resp = await client.get(summary_url, headers=headers, timeout=30.0)
             summary_resp.raise_for_status()
             summary_data = summary_resp.json().get("result", {})
 
@@ -286,25 +304,24 @@ async def get_results_summary(run_id: str, ctx: Context) -> Dict[str, Any]:
             summary = summary_list[0] if summary_list else {}
 
     except httpx.HTTPStatusError as he:
-        return {
-            "error": (
-                f"BlazeMeter API request failed ({he.response.status_code})"
-            ),
-            "details": str(he),
-            "status": "failed",
-        }
-    except Exception as e:
-        return {
-            "error": f"Could not fetch summary for run {run_id}.",
-            "details": str(e),
-            "status": "failed",
-        }
+        status = he.response.status_code
+        code, reason = {
+            401: ("AUTHENTICATION_FAILED", "BlazeMeter authentication failed"),
+            403: ("ACCESS_DENIED", "BlazeMeter denied access to the test run"),
+            404: ("RUN_NOT_FOUND", "BlazeMeter run or report was not found"),
+            429: ("RATE_LIMITED", "BlazeMeter rate limit reached"),
+        }.get(status, ("SERVICE_UNAVAILABLE", "BlazeMeter service unavailable")
+              if 500 <= status < 600 else ("HTTP_ERROR", "BlazeMeter API request failed"))
+        return _summary_failure(code, f"{reason} (HTTP {status}).", http_status=status,
+                                retryable=status in (408, 429, 500, 502, 503, 504))
+    except httpx.TransportError:
+        return _summary_failure("TRANSPORT_ERROR", "Could not reach BlazeMeter.", retryable=True)
+    except Exception:
+        suffix = f" for run {run_id}" if run_id.isascii() and run_id.isdecimal() else ""
+        return _summary_failure("SUMMARY_FETCH_FAILED", f"Could not fetch summary{suffix}.")
 
     if not master or not summary:
-        return {
-            "error": f"No results available for run ID {run_id} (master or summary empty).",
-            "status": "failed",
-        }
+        return _summary_failure("NO_RESULTS", "No results available. The run or summary was empty.")
 
     # Safely extract key fields
     test_id = master.get("testId", "Unknown")

@@ -23,6 +23,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [🗂️ 15. Read-only artifact filesystem access](#15-read-only-artifact-filesystem-access)
 - [✅ 16. FastMCP v4 upgrade completed](#16-fastmcp-v4-upgrade-completed)
 - [📁 17. MCP server layout](#17-mcp-server-layout)
+- [18. BlazeMeter run summary errors](#18-blazemeter-run-summary-errors)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -460,6 +461,17 @@ validated with **MCP Python SDK 2.4.0**.
 The [MCP server layout guide](docs/engineering/mcp-servers/README.md) documents
 the single Python entrypoint convention and where to place supporting modules,
 feature packages, and tests.
+
+---
+
+<a id="18-blazemeter-run-summary-errors"></a>
+
+## 18. BlazeMeter run summary errors
+
+BlazeMeter run lookups now return a safe error code and message without raw
+exception details. The Execution Agent and session lookup helpers distinguish
+failed lookups from successful runs with no session IDs. Existing retry behavior
+is unchanged.
 
 ---
 

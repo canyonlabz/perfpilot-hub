@@ -238,7 +238,25 @@ When you call `get_run_results(run_id)`, the server returns a structured summary
 - Aggregate response times (min, max, avg, 90th percentile)  
 - Session IDs for artifact download  
 
-If retrieval fails, the tool returns a dict with `error` and `status: "failed"`.
+Check `status` before reading session IDs. A completed MCP call can carry a
+failed BlazeMeter lookup. Retrieval failures include a safe `error` message,
+an `error_code`, a `retryable` hint and, for HTTP failures, `http_status`.
+The hint does not trigger automatic retries. Raw exception details are omitted.
+
+```json
+{
+  "status": "failed",
+  "error": "BlazeMeter denied access to the test run (HTTP 403).",
+  "error_code": "ACCESS_DENIED",
+  "http_status": 403,
+  "retryable": false
+}
+```
+
+The execution agent stops extraction on a failed lookup and preserves the
+message. When session IDs are fetched automatically, `SummaryLookupFailed`
+includes the cause in `error.upstream`. A successful lookup without session
+IDs remains a separate `MissingSessionsId` condition.
 
 Example summary snippet:
 

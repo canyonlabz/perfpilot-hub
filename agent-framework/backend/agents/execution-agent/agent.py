@@ -931,12 +931,17 @@ async def _extract_test_run_artifacts_with_client(
         {"run_id": test_run_id},
         retry_delay_seconds=_retry_delay_seconds,
     )
-    if not step1["ok"]:
+    # A successful MCP exchange can still report a failed vendor operation.
+    from services.helpers.mcp_passthrough import run_summary_failure
+
+    failure = run_summary_failure(step1["raw"]) if step1["ok"] else None
+    if not step1["ok"] or failure:
+        message = failure["message"] if failure else step1["error"]
         result["steps"]["get_run_results"] = {
             "status": "failed",
-            "error": step1["error"],
+            "error": message,
         }
-        notes.append(f"Step 1 (get_run_results) failed: {step1['error']}")
+        notes.append(f"Step 1 (get_run_results) failed: {message}")
         return _finalize_critical_failure(result, notes, after_step="get_run_results")
 
     parsed = _parse_get_run_results(step1["raw"])
