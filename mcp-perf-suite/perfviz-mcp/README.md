@@ -23,7 +23,20 @@ On Linux or macOS use an absolute path such as `/srv/perfpilot/results`. Relativ
 
 For HTTP, follow the [container instructions](../../docker/perfviz-mcp/README.md). Use the prefixed health endpoint for readiness and list tools to verify MCP connectivity.
 
-The first [dashboard](dashboards/README.md) will read BlazeMeter exports from a read-only mount at `/app/artifacts`. BlazeMeter produces the same files for runs using JMeter, Gatling or Locust scripts. PerfViz will leave these files unchanged.
+## 📁 Saved BlazeMeter results
+
+The [reader](adapters/blazemeter.py) supports the six approved request labels in reference run `84264638`. It reads existing files under `<artifacts_path>/84264638/blazemeter/` and makes no network calls. The same export layout applies to BlazeMeter runs using JMeter, Gatling or Locust scripts.
+
+| File | Use | Size limit |
+|---|---|---|
+| `aggregate_performance_report.csv` | Required. Read the ALL summary and individual request values directly. | 65,536 bytes |
+| `test-results.csv` | Optional. Group request starts by UTC minute for timeline charts. | 1,000,000 bytes |
+
+Missing samples leave the summary and requests available. If samples exist, their counts and failures must match each request in the aggregate. The reader rejects redirected files and gaps between minutes. It returns only selected fields and keeps all approved requests for the [dashboard](dashboards/performance/README.md) to rank.
+
+Rates use a 60-second denominator even for partial edge minutes. Each point includes its sample count and nearest-rank P90. Treat percentiles from small buckets with care.
+
+Run `python -m pytest -q tests/perfviz_mcp` from the repository root. The reference check skips when the saved CSVs are unavailable. Synthetic tests use temporary files.
 
 ## 🔌 Aspire integration
 
