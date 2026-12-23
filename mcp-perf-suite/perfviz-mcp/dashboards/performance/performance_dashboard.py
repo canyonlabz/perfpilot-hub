@@ -10,8 +10,7 @@ from prefab_ui.components.charts import ChartSeries, LineChart
 
 from utils.config import load_config
 
-from .artifacts import RUN, read_snapshot
-from .timeline import read_timeline
+from adapters.blazemeter import ArtifactError, read_run
 from .transactions import transactions
 
 
@@ -65,16 +64,18 @@ def timeline_report(points: list[dict[str, Any]]) -> None:
                           series=[ChartSeries(dataKey=key, label=unit, color=color)])
 
 
-def show_test_run_dashboard(run_id: str) -> ToolResult:
-    """Explore load, response times and transaction percentiles for saved run 84264638."""
-    if run_id != RUN:
-        raise ToolError("Only the approved saved run is available.")
+def show_test_run_dashboard(test_run_id: str) -> ToolResult:
+    """Explore a saved BlazeMeter test run by numeric test_run_id using read-only artifacts."""
     root = Path(load_config()["artifacts"]["artifacts_path"])
-    total, rows = read_snapshot(root)
-    window, points = read_timeline(root, total)
+    try:
+        run = read_run(root, test_run_id)
+    except ArtifactError as exc:
+        raise ToolError(str(exc)) from None
+    total, rows = run.total, run.requests
+    window, points = run.window, run.points
     with Column(gap=4) as view:
-        Text(f"BLAZEMETER   /   SAVED RUN {RUN}", css_class="text-xs font-semibold tracking-wide")
-        Heading("Product Store · Load test", level=2)
+        Text(f"BLAZEMETER   /   SAVED RUN {test_run_id}", css_class="text-xs font-semibold tracking-wide")
+        Heading("Performance test results", level=2)
         duration = f" · {total['duration']:g} s" if "duration" in total else ""
         Text(f"{total['Samples']} samples · {len(rows)} transactions{duration} · P95 {total['P95']:g} ms")
         if window:
@@ -90,7 +91,7 @@ def show_test_run_dashboard(run_id: str) -> ToolResult:
                 with Column(gap=4):
                     transactions(rows)
     return ToolResult(
-        content=f"Run {RUN} · {total['Samples']} samples, {total['Errors']} errors, "
+        content=f"Run {test_run_id} · {total['Samples']} samples, {total['Errors']} errors, "
                 f"mean {total['Mean']:.2f} ms, P95 {total['P95']:g} ms. P90 {total['P90']:g} ms.",
         structured_content=PrefabApp(view=view),
     )

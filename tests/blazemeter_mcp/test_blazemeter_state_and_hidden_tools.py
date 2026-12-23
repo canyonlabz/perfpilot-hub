@@ -39,6 +39,7 @@ async def test_catalog_matches_v3_baseline(bz):
     base = json.loads(S0.read_text())
     async with Client(mod.mcp) as c:
         tools = {t.name: t for t in await c.list_tools()}
+        assert await c.list_resources() == []
     assert set(tools) == set(base)
     # Reads input_schema; falls back for 3.x. Differences are findings, not auto-fixes.
     for name, t in tools.items():

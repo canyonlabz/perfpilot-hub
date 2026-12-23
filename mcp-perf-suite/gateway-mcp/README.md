@@ -29,12 +29,12 @@ proxied through the gateway with full isolation.
 ├─────────────────────────────────────────────────────────┤
 │  Up to 9 servers via create_proxy():                    │
 │                                                         │
-│  ⚡ jmeter       │ 🔥 blazemeter  │ 📊 datadog         │
-│  🔬 perfanalysis │ 📝 perfreport  │ 📚 confluence      │
-│  🧠 perfmemory   │ 🐙 github      │ 📊 perfviz          │
+│  ⚡ jmeter       │ 🔥 blazemeter  │ 📊 datadog        │
+│  🔬 perfanalysis │ 📝 perfreport  │ 📚 confluence     │
+│  🧠 perfmemory   │ 🐙 github      │ 📊 perfviz        │
 └─────────────────────────────────────────────────────────┘
 
-Aspire supplies `MCP_URL_PERFVIZ` by default. Setting `PERFVIZ_ENABLED=false` skips this mount even when `mcp_urls.perfviz` contains a URL. The initial PerfViz catalog is empty.
+Aspire supplies `MCP_URL_PERFVIZ` by default. Setting `PERFVIZ_ENABLED=false` skips this mount even when `mcp_urls.perfviz` contains a URL. The Gateway exposes `perfviz_show_test_run_dashboard` with a string `test_run_id` and a namespaced `ui://perfviz/` renderer.
 
 Not gateway-mounted (require browser-based auth):
   💬 msteams   │ 📁 sharepoint

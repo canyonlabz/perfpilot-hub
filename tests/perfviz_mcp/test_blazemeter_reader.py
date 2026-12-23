@@ -23,7 +23,8 @@ def reader(monkeypatch):
 def export(tmp_path, reader):
     folder = tmp_path / RUN / "blazemeter"
     folder.mkdir(parents=True)
-    labels = list(reader.LABELS)
+    labels = ["TC01_TS01_Login", "TC01_TS02_Homepage", "TC02_S01_Show Cart",
+              "TC02_TS02_Add Product to Cart", "TC03_TS01_View Product", "TC03_TS02_View Product API"]
     (folder / AGGREGATE).write_text(
         "labelName,samples,errorsCount,avgThroughput,avgResponseTime,90line,95line,99line,extra\n"
         "ALL,6,1,1,42,60,70,80,private-marker\n"
@@ -54,9 +55,8 @@ def test_optional_samples(tmp_path, export, reader):
     assert result.window == "" and result.points == []
 
 
-def test_reader_keeps_every_approved_request_even_for_ties(tmp_path, export, reader, monkeypatch):
-    labels = {f"api_{i}": f"API {i}" for i in range(200)}
-    monkeypatch.setattr(reader, "LABELS", labels)
+def test_reader_keeps_all_requests_even_for_ties(tmp_path, export, reader):
+    labels = [f"TC{i:03}_S01_Custom" for i in reversed(range(200))]
     (export / SAMPLES).unlink()
     (export / AGGREGATE).write_text(
         "labelName,samples,errorsCount,avgThroughput,avgResponseTime,90line,95line,99line\n"
@@ -65,16 +65,17 @@ def test_reader_keeps_every_approved_request_even_for_ties(tmp_path, export, rea
         encoding="utf-8",
     )
     result = reader.read_run(tmp_path, RUN)
-    assert [r["Transaction"] for r in result.requests] == list(labels.values())
+    assert [r["Transaction"] for r in result.requests] == sorted(labels)
 
 
-@pytest.mark.parametrize("run_id", ["", "123", "../84264638", "/84264638", "84264638/blazemeter"])
-def test_other_runs_rejected(tmp_path, reader, run_id):
-    with pytest.raises(reader.ArtifactError, match="Unsupported saved run"):
-        reader.read_run(tmp_path, run_id)
+@pytest.mark.parametrize("test_run_id", ["", "12.3", "１２", " 12", "../84264638", "/84264638", "84264638/blazemeter"])
+def test_invalid_id_rejected(tmp_path, reader, test_run_id):
+    with pytest.raises(reader.ArtifactError, match="numeric BlazeMeter"):
+        reader.read_run(tmp_path, test_run_id)
 
 
 @pytest.mark.parametrize("filename,old,new", [
+    (AGGREGATE, "TC01_TS01_Login", "  "),
     (AGGREGATE, "ALL,6", "ALL,7"),
     (AGGREGATE, "ALL,6", "unknown,6"),
     (AGGREGATE, "ALL,6,1", "ALL,6,7"),
@@ -144,6 +145,6 @@ def test_saved_reference_run(reader):
     assert [result.total[k] for k in ("P90", "P95", "P99")] == [89, 132, 514]
     assert [(p["count"], p["p90"]) for p in result.points] == [(2, 725), (470, 93), (128, 71)]
     assert len(result.requests) == 6
-    for metric, name, value in (("P90", "Login", 169), ("P95", "Add Product to Cart", 404)):
+    for metric, name, value in (("P90", "TC01_TS01_Login", 169), ("P95", "TC02_TS02_Add Product to Cart", 404)):
         top = max(result.requests, key=lambda row: row[metric])
         assert (top["Transaction"], top[metric]) == (name, value)

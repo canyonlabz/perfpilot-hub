@@ -1,6 +1,6 @@
 # 📊 PerfViz MCP
 
-PerfViz will display saved performance results from PerfPilot's shared artifacts directory. The standalone FastMCP server supports stdio and HTTP. Its tool and resource catalogs are empty until the dashboard migration.
+PerfViz displays saved performance results from PerfPilot's shared artifacts directory. The standalone FastMCP server supports stdio and HTTP. It serves one interactive dashboard with a text summary for clients without MCP Apps support.
 
 ## 🚀 Standalone checks
 
@@ -25,14 +25,14 @@ For HTTP, follow the [container instructions](../../docker/perfviz-mcp/README.md
 
 ## 📁 Saved BlazeMeter results
 
-The [reader](adapters/blazemeter.py) supports the six approved request labels in reference run `84264638`. It reads existing files under `<artifacts_path>/84264638/blazemeter/` and makes no network calls. The same export layout applies to BlazeMeter runs using JMeter, Gatling or Locust scripts.
+The [reader](adapters/blazemeter.py) reads existing files under `<artifacts_path>/<test_run_id>/blazemeter/` and makes no network calls. The same export layout applies to BlazeMeter runs using JMeter, Gatling or Locust scripts.
 
 | File | Use | Size limit |
 |---|---|---|
 | `aggregate_performance_report.csv` | Required. Read the ALL summary and individual request values directly. | 65,536 bytes |
 | `test-results.csv` | Optional. Group request starts by UTC minute for timeline charts. | 1,000,000 bytes |
 
-Missing samples leave the summary and requests available. If samples exist, their counts and failures must match each request in the aggregate. The reader rejects redirected files and gaps between minutes. It returns only selected fields and keeps all approved requests for the [dashboard](dashboards/performance/README.md) to rank.
+Missing samples leave the summary and requests available. If samples exist, their counts and failures must match each request in the aggregate. The reader rejects redirected files and gaps between minutes. It returns only selected fields and keeps all requests for the [dashboard](dashboards/performance/README.md) to rank.
 
 Rates use a 60-second denominator even for partial edge minutes. Each point includes its sample count and nearest-rank P90. Treat percentiles from small buckets with care.
 
@@ -42,8 +42,14 @@ Run `python -m pytest -q tests/perfviz_mcp` from the repository root. The refere
 
 Aspire starts `perfpilot-mcp-perfviz` by default on port 8119 and supplies its URL to the Gateway. See the [Aspire guide](../../aspire/README.md#-perfviz) to opt out with `PERFVIZ_ENABLED=false`. Changing the YAML path does not change the AppHost bind mount.
 
- The Gateway will expose `perfviz_show_test_run_dashboard` with a string `run_id`. The first reference run is `84264638`. The dashboard tool is pending migration.
+Call `perfviz_show_test_run_dashboard` through the Gateway or `show_test_run_dashboard` directly. Pass the numeric BlazeMeter master ID as a string in `test_run_id`. For example, for a saved run numbered 12345678, use the following arguments.
+
+```json
+{"test_run_id": "12345678"}
+```
+
+Only expose the server to users authorized to view **all saved runs** under the mounted directory. A numeric ID selects a run and does not grant per-user authorization. Request names appear exactly as exported, so avoid sensitive data in labels. The renderer is bundled. Leave `PREFAB_RENDERER_URL` unset.
 
 ## 📦 Dependency maintenance
 
-Keep direct imports synchronized across `pyproject.toml`, the local requirements file and the [image requirements](../../docker/perfviz-mcp/requirements.txt). Document each dependency's purpose and verify the image with `pip check`. Add the Prefab dependency when migrating the dashboard.
+Keep direct imports synchronized across `pyproject.toml`, the local requirements file and the [image requirements](../../docker/perfviz-mcp/requirements.txt). Document each dependency's purpose and verify the image with `pip check`.

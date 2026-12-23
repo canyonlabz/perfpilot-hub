@@ -5,8 +5,15 @@ from fastmcp import FastMCP
 
 from utils.config import load_config
 
+if os.getenv("PREFAB_RENDERER_URL"):
+    raise RuntimeError("PerfViz requires the bundled renderer")
+os.environ["PREFAB_BUNDLED_RENDERER"] = "1"
+
+from dashboards.performance.performance_dashboard import show_test_run_dashboard
+
 config = load_config()
 mcp = FastMCP("perfviz", version=config["server"]["version"])
+mcp.tool(app=True)(show_test_run_dashboard)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,8 @@ class HttpMcpServer:
     and join the background thread. Fixtures use ``stop()`` in teardown.
     """
 
-    def __init__(self, server: FastMCP, path: str = "/mcp") -> None:
+    def __init__(self, server: FastMCP, path: str = "/mcp", *, json_response: bool = False) -> None:
+        self.json_response = json_response
         self.server = server
         self.path = path
         self.port = _free_port()
@@ -47,7 +48,7 @@ class HttpMcpServer:
 
     def start(self) -> None:
         config = uvicorn.Config(
-            app=self.server.http_app(path=self.path),
+            app=self.server.http_app(path=self.path, json_response=self.json_response),
             host="127.0.0.1",
             port=self.port,
             log_level="warning",

@@ -9,22 +9,18 @@ dependencies = [
   "python-dotenv>=1.0.0",
 ]
 
-[project.optional-dependencies]
-dashboard = ["fastmcp[apps]==4.2.10", "prefab-ui==0.22.0"]
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 # 👇 Tell hatch which files belong in the wheel
 [tool.hatch.build.targets.wheel]
-packages = ["services", "utils", "dashboard"]
+packages = ["services", "utils"]
 include = ["blazemeter.py"]      # also include the top-level script
 
 # (optional, but tidy)
 [tool.hatch.build.targets.sdist]
 include = [
-  "dashboard",
   "services", 
   "utils",
   "blazemeter.py", 

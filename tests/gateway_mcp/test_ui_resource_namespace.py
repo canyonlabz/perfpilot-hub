@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib
-import os
 import sys
 from pathlib import Path
 
@@ -300,18 +299,16 @@ async def test_default_catalog_tools_and_schemas_unchanged(plain_child, monkeypa
             assert echoed.content[0].text == "ok"
 
 
-async def test_current_opt_in_dashboard_through_gateway(monkeypatch):
-    pytest.importorskip("prefab_ui")
-    artifacts = (
-        Path(__file__).resolve().parents[2]
-        / "mcp-perf-suite"
-        / "artifacts"
-        / "84264638"
-        / "blazemeter"
-        / "aggregate_performance_report.csv"
+async def test_perfviz_dashboard_through_gateway(monkeypatch, tmp_path):
+    # A synthetic export keeps the real HTTP renderer test runnable on a clean checkout.
+    folder = tmp_path / "91234567" / "blazemeter"
+    folder.mkdir(parents=True)
+    (folder / "aggregate_performance_report.csv").write_text(
+        "labelName,samples,errorsCount,avgThroughput,avgResponseTime,90line,95line,99line\n"
+        "ALL,20,0,2,35,41,46,48\n"
+        "TC02_S01_Search,20,0,2,35,41,46,48\n",
+        encoding="utf-8",
     )
-    if not artifacts.is_file():
-        pytest.skip("saved aggregate CSV is not present")
 
     # Import from the gateway_mcp conftest by path so combined runs with
     # agent-framework do not resolve to tests/agent_framework/conftest.py.
@@ -324,71 +321,48 @@ async def test_current_opt_in_dashboard_through_gateway(monkeypatch):
     _spec.loader.exec_module(_gw_conftest)
     HttpMcpServer = _gw_conftest.HttpMcpServer
 
-    blazemeter_root = Path(__file__).resolve().parents[2] / "mcp-perf-suite" / "blazemeter-mcp"
-
-    isolated = ("services", "utils", "dashboard", "blazemeter")
-    saved_cwd = os.getcwd()
-    saved_env_dashboard = os.environ.get("BLAZEMETER_DASHBOARD")
-    saved_env_bundled = os.environ.get("PREFAB_BUNDLED_RENDERER")
-    saved_env_renderer = os.environ.get("PREFAB_RENDERER_URL")
-    saved_modules = {
-        key: module
-        for key, module in sys.modules.items()
-        if key.split(".")[0] in isolated
-    }
-    for key in saved_modules:
-        sys.modules.pop(key, None)
-    sys.path.insert(0, str(blazemeter_root))
-    os.environ["BLAZEMETER_DASHBOARD"] = "1"
-    os.environ["PREFAB_BUNDLED_RENDERER"] = "1"
-    os.environ.pop("PREFAB_RENDERER_URL", None)
-    os.chdir(blazemeter_root)
-    child = None
-    try:
-        blazemeter = importlib.import_module("blazemeter")
-        child = HttpMcpServer(blazemeter.mcp, path="/perfpilot-mcp-blazemeter/mcp")
-        child.start()
-    finally:
-        os.chdir(saved_cwd)
-        for key in [key for key in sys.modules if key.split(".")[0] in isolated]:
-            sys.modules.pop(key, None)
-        sys.modules.update(saved_modules)
-        if str(blazemeter_root) in sys.path:
-            sys.path.remove(str(blazemeter_root))
-        # Restore env to avoid leaking into subsequent BlazeMeter baseline tests
-        if saved_env_dashboard is None:
-            os.environ.pop("BLAZEMETER_DASHBOARD", None)
-        else:
-            os.environ["BLAZEMETER_DASHBOARD"] = saved_env_dashboard
-        if saved_env_bundled is None:
-            os.environ.pop("PREFAB_BUNDLED_RENDERER", None)
-        else:
-            os.environ["PREFAB_BUNDLED_RENDERER"] = saved_env_bundled
-        if saved_env_renderer is not None:
-            os.environ["PREFAB_RENDERER_URL"] = saved_env_renderer
-
-    assert child is not None, "BlazeMeter child server failed to start"
+    root = GATEWAY_ROOT.parent / "perfviz-mcp"
+    isolated = ("utils", "adapters", "dashboards", "perfviz")
+    with monkeypatch.context() as env:
+        env.syspath_prepend(str(root))
+        env.setenv("PREFAB_BUNDLED_RENDERER", "1")
+        env.delenv("PREFAB_RENDERER_URL", raising=False)
+        for key in list(sys.modules):
+            if key.split(".")[0] in isolated:
+                env.delitem(sys.modules, key)
+        try:
+            perfviz = importlib.import_module("perfviz")
+            view = importlib.import_module("dashboards.performance.performance_dashboard")
+            view.load_config = lambda: {"artifacts": {"artifacts_path": tmp_path}}
+            child = HttpMcpServer(perfviz.mcp, path="/perfpilot-mcp-perfviz/mcp", json_response=True)
+            child.start()
+        finally:
+            for key in list(sys.modules):
+                if key.split(".")[0] in isolated:
+                    sys.modules.pop(key)
     try:
         _clear_mount_env(monkeypatch)
-        monkeypatch.setenv("MCP_URL_BLAZEMETER", child.url)
+        monkeypatch.setenv("MCP_URL_PERFVIZ", child.url)
         with gateway_modules() as gateway:
             async with Client(child.url) as direct, Client(gateway.gateway) as client:
                 direct_tools = {tool.name: tool for tool in await direct.list_tools()}
-                assert "show_test_run_dashboard" in direct_tools
+                assert set(direct_tools) == {"show_test_run_dashboard"}
                 child_uri = _ui_uri(direct_tools["show_test_run_dashboard"])
                 child_html, child_mime = await _read(direct, child_uri)
 
                 tools = {tool.name: tool for tool in await client.list_tools()}
-                advertised = _ui_uri(tools["blazemeter_show_test_run_dashboard"])
+                assert set(tools) == {"perfviz_show_test_run_dashboard"}
+                advertised = _ui_uri(tools["perfviz_show_test_run_dashboard"])
                 listed = [str(resource.uri) for resource in await client.list_resources()]
-                assert advertised == f"ui://blazemeter/{child_uri.split('://', 1)[1]}"
-                assert advertised in listed
+                assert advertised == f"ui://perfviz/{child_uri.split('://', 1)[1]}"
+                assert listed == [advertised]
                 html, mime = await _read(client, advertised)
                 assert mime == child_mime == "text/html;profile=mcp-app"
                 assert html == child_html
                 result = await client.call_tool(
-                    "blazemeter_show_test_run_dashboard", {"run_id": "84264638"}
+                    "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"}
                 )
-                assert "600 samples, 0 errors, mean 61.46 ms, P95 132 ms" in result.content[0].text
+                assert "Run 91234567 · 20 samples, 0 errors, mean 35.00 ms" in result.content[0].text
+                assert "TC02_S01_Search" in str(result.structured_content)
     finally:
         child.stop()

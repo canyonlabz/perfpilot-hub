@@ -15,11 +15,11 @@ docker run --rm -p 127.0.0.1:8119:8119 perfpilot-mcp-perfviz:latest
 | FASTMCP_JSON_RESPONSE | true |
 | DEPLOYMENT_MODE | local |
 
-Check [health](http://127.0.0.1:8119/perfpilot-mcp-perfviz/health) and connect an MCP client to `http://127.0.0.1:8119/perfpilot-mcp-perfviz/mcp`. The initial catalog is empty. The image runs as a non-root user and needs no credentials or artifact mount for these checks.
+Check [health](http://127.0.0.1:8119/perfpilot-mcp-perfviz/health) and connect an MCP client to `http://127.0.0.1:8119/perfpilot-mcp-perfviz/mcp`. Expect one `show_test_run_dashboard` tool and one bundled renderer resource. The image runs as a non-root user and needs no credentials or artifact mount for these checks.
 
 ## 📁 External artifacts
 
-Mount the directory containing the run folders. For example, if a CSV lives at `D:\PerfResults\84264638\blazemeter\test-results.csv`, use the following PowerShell command in place of the basic run command.
+Mount the directory containing the run folders. For example, if a CSV lives at `D:\PerfResults\12345678\blazemeter\test-results.csv`, use the following PowerShell command in place of the basic run command.
 
 ```powershell
 docker run --rm -p 127.0.0.1:8119:8119 `
@@ -36,4 +36,4 @@ Leave `artifacts.artifacts_path` empty for this mount. For a different container
 - `DEPLOYMENT_MODE=local` selects console logging. Use `cloud` for structured JSON logging. Keep the same image tag for both.
 - If the health check fails, verify the port mapping and prefix. A healthy response confirms the server is listening. It does not check artifact availability.
 
-Aspire is the primary integration target. The standalone commands above support isolated diagnostics. See the [service guide](../../mcp-perf-suite/perfviz-mcp/README.md) for Aspire integration and planned dashboard behavior.
+Aspire is the primary integration target. The standalone commands above support isolated diagnostics. See the [service guide](../../mcp-perf-suite/perfviz-mcp/README.md) for Aspire integration and dashboard behavior.

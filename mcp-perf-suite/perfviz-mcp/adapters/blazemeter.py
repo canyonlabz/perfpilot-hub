@@ -1,4 +1,4 @@
-"""Read the approved BlazeMeter export without vendor calls or generated files."""
+"""Read saved BlazeMeter exports without vendor calls or generated files."""
 
 import csv
 import io
@@ -9,17 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-# Limit access to the reviewed run and display labels until run selection is authorized.
-RUN = "84264638"
 METRICS = {"Mean": "avgResponseTime", "P90": "90line", "P95": "95line", "P99": "99line"}
-LABELS = {
-    "TC01_TS01_Login": "Login",
-    "TC01_TS02_Homepage": "Homepage",
-    "TC02_TS01_Show Cart": "Show Cart",
-    "TC02_TS02_Add Product to Cart": "Add Product to Cart",
-    "TC03_TS01_View Product": "View Product",
-    "TC03_TS02_View Product API": "View Product API",
-}
 
 
 class ArtifactError(ValueError):
@@ -74,11 +64,11 @@ def _aggregate(directory: Path):
     records = {}
     for row in _rows(directory, "aggregate_performance_report.csv", 65_536):
         label = row["labelName"]
-        if label in records or (label != "ALL" and label not in LABELS):
+        if not label or not label.strip() or not label.isprintable() or label in records:
             raise ValueError
         records[label] = _metrics(row)
     total = records.pop("ALL")
-    if records.keys() != LABELS.keys() or any(
+    if not records or any(
         sum(row[key] for row in records.values()) != total[key] for key in ("Samples", "Errors")
     ):
         raise ValueError
@@ -138,19 +128,19 @@ def _timeline(directory: Path, records: dict) -> tuple[str, list[dict[str, Any]]
     return window, points
 
 
-def read_run(root: Path, run_id: str) -> SavedRun:
+def read_run(root: Path, test_run_id: str) -> SavedRun:
     """Use reported aggregates for cards and requests, raw samples only for charts."""
-    if run_id != RUN:
-        raise ArtifactError("Unsupported saved run.")
+    if not isinstance(test_run_id, str) or not test_run_id.isascii() or not test_run_id.isdecimal():
+        raise ArtifactError("Expected a numeric BlazeMeter test_run_id.")
     section = "aggregate"
     try:
-        directory = root.resolve(strict=True) / RUN / "blazemeter"
+        directory = root.resolve(strict=True) / test_run_id / "blazemeter"
         total, records = _aggregate(directory)
         section = "timeline"
         window, points = _timeline(directory, records)
         requests = [
-            dict(row, Transaction=LABELS[label], ErrorPct=100 * row["Errors"] / row["Samples"])
-            for label, row in records.items()
+            dict(row, Transaction=label, ErrorPct=100 * row["Errors"] / row["Samples"])
+            for label, row in sorted(records.items())
         ]
         return SavedRun(total, requests, window, points)
     except (OSError, OverflowError, RuntimeError, ValueError, TypeError, KeyError, csv.Error):
