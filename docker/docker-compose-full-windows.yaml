@@ -7,7 +7,7 @@
 #      set ENABLE_CORP_CA=true in .env.
 #   3. Run: docker compose -f docker/docker-compose-full-windows.yaml up --build
 #
-# Services (14 containers, 13 Dockerfiles — agent-backend is built once and
+# Services (15 containers by default, 14 Dockerfiles — agent-backend is built once and
 # tagged twice):
 #
 #   Database
@@ -22,9 +22,10 @@
 #     perfpilot-mcp-confluence        :8115
 #     perfpilot-mcp-perfmemory        :8116
 #     perfpilot-mcp-github            :8118
+#     perfpilot-mcp-perfviz           :8119   (optional, read-only)
 #
 #   Aggregator + standalone MCPs
-#     perfpilot-mcp-gateway           :8125   (aggregates the 8 above)
+#     perfpilot-mcp-gateway           :8125   (aggregates enabled MCPs)
 #     perfpilot-mcp-playwright        :8117   (@playwright/mcp, /mcp)
 #
 #   Agent backend (single Dockerfile, two image tags)
@@ -259,7 +260,17 @@ services:
       - "8118:8118"
 
   # ---------------------------------------------------------------------------
-  # Gateway (aggregates the 8 MCPs above via HTTP-mount)
+  # PerfViz uses only its own settings and a read-only artifacts mount.
+  # ---------------------------------------------------------------------------
+  perfpilot-mcp-perfviz:
+    extends:
+      file: perfviz-mcp/compose.service.yaml
+      service: perfviz-${PERFVIZ_ENABLED:-true}
+    networks:
+      - perf-network
+
+  # ---------------------------------------------------------------------------
+  # Gateway waits only for required MCPs so zero PerfViz replicas never block it.
   # ---------------------------------------------------------------------------
   perfpilot-mcp-gateway:
     <<: *mcp-env
@@ -282,6 +293,8 @@ services:
       - MCP_URL_PERFREPORT=http://perfpilot-mcp-perfreport:8114/perfpilot-mcp-perfreport/mcp
       - MCP_URL_CONFLUENCE=http://perfpilot-mcp-confluence:8115/perfpilot-mcp-confluence/mcp
       - MCP_URL_PERFMEMORY=http://perfpilot-mcp-perfmemory:8116/perfpilot-mcp-perfmemory/mcp
+      - PERFVIZ_ENABLED=${PERFVIZ_ENABLED:-true}
+      - MCP_URL_PERFVIZ=http://perfpilot-mcp-perfviz:8119/perfpilot-mcp-perfviz/mcp
       - MCP_URL_GITHUB=http://perfpilot-mcp-github:8118/perfpilot-mcp-github/mcp
     ports:
       - "8125:8125"

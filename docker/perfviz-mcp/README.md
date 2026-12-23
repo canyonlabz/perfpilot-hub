@@ -1,5 +1,30 @@
 # 🐳 PerfViz container
 
+Use [Aspire](../../aspire/README.md#-perfviz) for normal development. The Compose configurations below support existing deployments and isolated diagnostics. Run only one deployment on port 8119 at a time.
+
+## 🔌 Compose compatibility
+
+| Launch mode | Configuration | Access |
+|---|---|---|
+| Full Windows or Mac stack | `docker/.env` from [the stack example](../.env.example) | Gateway on 8125 and direct HTTP on 8119 |
+| Standalone | Optional `docker/perfviz-mcp/.env` from [the local example](.env.example) | Direct HTTP on 8119 |
+
+From `docker/perfviz-mcp/`, run the following for standalone diagnostics.
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps
+```
+
+Use `docker compose down` in the same directory to stop the standalone service.
+
+Both modes default to `PERFVIZ_ENABLED=true`. Set lowercase `false` in the applicable file and reapply the same Compose project with `up -d` to select zero replicas. The service definition remains visible in `compose config`. In the full stack, the Gateway skips the mount. Set `true` to restore it. A shell variable takes precedence over the file.
+
+[Shared service settings](compose.service.yaml) are inherited by the three Compose entrypoints. Do not launch that file directly. The service gets no shared credentials. Only the deployment mode is passed from Compose into the container. The host port binds to loopback and the shared `mcp-perf-suite/artifacts` directory mounts read-only. The YAML artifact setting alone does not change that host mount.
+
+## 🛠️ Direct Docker build
+
 Build from the repository root using Docker BuildKit. For local verification, publish the port on loopback only.
 
 ```powershell

@@ -43,7 +43,7 @@ Confluence publishing, and a PostgreSQL-backed memory layer).
 
 - **Per-MCP images.** No monolithic image. Each MCP (`blazemeter`, `datadog`,
   `jmeter`, `perfanalysis`, `perfreport`, `confluence`, `perfmemory`, `github`,
-  `playwright`) plus the gateway, agent backend, and UI has its own Dockerfile.
+  `perfviz`, `playwright`) plus the gateway, agent backend, and UI has its own Dockerfile.
 - **Baked-in configs.** All YAML / JSON configs are `COPY`'d into each image at
   build time. There are **zero** `./config/*:ro` bind mounts in any compose
   file — configs never travel over a bind mount at runtime.
@@ -85,7 +85,7 @@ docker info                   # → succeeds without errors
 
 ### 2.2 System resources
 
-The full stack runs **14 containers**. Recommended minimums for a smooth
+The full stack runs **15 containers** by default (14 with PerfViz disabled). Recommended minimums for a smooth
 experience:
 
 - **CPU**: 4 cores (2 minimum, but startup will be slow)
@@ -149,6 +149,7 @@ canonical names. There are no legacy `perf-*` or `perfmemory-db` names.
 | MCP — Confluence | `perfpilot-mcp-confluence` | `docker/confluence-mcp/` |
 | MCP — PerfMemory | `perfpilot-mcp-perfmemory` | `docker/perfmemory-mcp/` |
 | MCP — GitHub | `perfpilot-mcp-github` | `docker/github-mcp/` |
+| MCP — PerfViz (optional) | `perfpilot-mcp-perfviz` | [docker/perfviz-mcp/](perfviz-mcp/README.md) |
 | MCP — Playwright *(vendor)* | `perfpilot-mcp-playwright` | `docker/playwright-mcp/` |
 | Gateway (aggregator) | `perfpilot-mcp-gateway` | `docker/gateway-mcp/` |
 | Agent backend — A2A | `perfpilot-a2a` | `docker/agent-backend/` |
@@ -181,7 +182,8 @@ MCPs are grouped in the `81xx` range for easy firewall rules. Agent backend on
 | `perfpilot-mcp-perfmemory` | `8116` | `/perfpilot-mcp-perfmemory/mcp` |
 | `perfpilot-mcp-playwright` | `8117` | `/mcp` *(vendor image, no prefix)* |
 | `perfpilot-mcp-github` | `8118` | `/perfpilot-mcp-github/mcp` |
-| `perfpilot-mcp-gateway` | `8125` | `/perfpilot-mcp-gateway/mcp` *(aggregates the 8 MCPs above)* |
+| `perfpilot-mcp-perfviz` | `8119` | `/perfpilot-mcp-perfviz/mcp` (loopback only on host) |
+| `perfpilot-mcp-gateway` | `8125` | `/perfpilot-mcp-gateway/mcp` *(aggregates enabled upstream MCPs)* |
 
 Cursor / Claude Desktop / any MCP client should point at
 `http://localhost:8125/perfpilot-mcp-gateway/mcp` — the gateway exposes every
@@ -215,6 +217,7 @@ docker/
 ├── blazemeter-mcp/                        (perfpilot-mcp-blazemeter image)
 ├── datadog-mcp/                           (perfpilot-mcp-datadog image)
 ├── jmeter-mcp/                            (perfpilot-mcp-jmeter image)
+├── perfviz-mcp/                           (optional saved-run dashboards)
 ├── perfanalysis-mcp/                      (perfpilot-mcp-perfanalysis image)
 ├── perfreport-mcp/                        (perfpilot-mcp-perfreport image)
 ├── confluence-mcp/                        (perfpilot-mcp-confluence image)
@@ -314,8 +317,9 @@ docker compose up --build -d
 - The build context is `../..` (repo root), so the compose file can `COPY`
   from both `docker/<component>/` and `mcp-perf-suite/<mcp>/`.
 
-**Standalone gateway** — brings up `perfpilot-mcp-gateway` alone. The 8 MCP
-URLs default to `host.docker.internal` in the standalone `.env.example`, so
+**Optional PerfViz** — Windows and Mac full stacks enable PerfViz by default. Set `PERFVIZ_ENABLED=false` in `docker/.env` and rerun the same full-stack Compose command to select zero replicas and skip the Gateway mount. Use lowercase `true` or `false`. The [PerfViz guide](perfviz-mcp/README.md) covers standalone diagnostics and read-only access.
+
+**Standalone gateway** — brings up `perfpilot-mcp-gateway` alone. The standalone `.env.example` includes sample URLs using `host.docker.internal`, so
 you can bring up each MCP in its own compose and dial them from the gateway
 container without shared networking.
 
@@ -327,7 +331,7 @@ Playwright's `--config` flags, etc.).
 
 ## 🏗️ 9. Full-stack usage
 
-Two OS-specific compose files bring the entire 14-container stack up at once.
+Choose the Compose file for your operating system. Both include PerfViz by default.
 
 ### 9.1 Windows (Docker Desktop / WSL2)
 
@@ -362,12 +366,11 @@ Without the `user:` setting, PostgreSQL will fail to initialize on macOS.
 ### 9.3 Startup and healthchecks
 
 - Every image ships a Dockerfile `HEALTHCHECK` that probes its own endpoint —
-  `/health` GET via `wget` for all 9 FastMCP MCPs, `/mcp` via `wget --spider`
+  `/health` GET via `wget` for all FastMCP services, `/mcp` via `wget --spider`
   (accepting HTTP 200 or 406) for Playwright, `/health` via `curl -f` for the
   agent backend, `/` via `wget --spider` for the frontend, and `pg_isready`
   for PostgreSQL.
-- Gateway `depends_on` all 8 mounted MCPs with `condition: service_healthy`,
-  so it does not start until every backing MCP responds to a probe.
+- Gateway waits for the eight required MCPs with `condition: service_healthy`. Optional PerfViz starts independently. If discovery runs before PerfViz is healthy, reconnect the client.
 - Agents (`perfpilot-a2a`, `perfpilot-agui`) `depends_on` the gateway and the
   database (`service_healthy`) plus Playwright (`service_started`, since
   Playwright's health probe uses a non-standard endpoint).
@@ -447,7 +450,7 @@ the mapping:
 
 | Old (pre-restructure) | New (current) |
 |---|---|
-| `perf-gateway:8888` (monolithic image) | `perfpilot-mcp-gateway:8125` (aggregator) + 8 per-MCP images (`8110`–`8118`) |
+| `perf-gateway:8888` (monolithic image) | `perfpilot-mcp-gateway:8125` (aggregator) + up to 9 per-MCP images (`8110`–`8119`, excluding Playwright on `8117`) |
 | `perfmemory-db:5432` (compose service) | `perfmem-pgvector-age:5432` |
 | `playwright-mcp:8931` | `perfpilot-mcp-playwright:8117` |
 | `agent-a2a:8001` | `perfpilot-a2a:8101` |
@@ -506,6 +509,7 @@ must live inside the sub-folder that owns the Dockerfile.
     - [`blazemeter-mcp/README.md`](blazemeter-mcp/README.md)
     - [`datadog-mcp/README.md`](datadog-mcp/README.md)
     - [`jmeter-mcp/README.md`](jmeter-mcp/README.md)
+    - [`perfviz-mcp/README.md`](perfviz-mcp/README.md)
     - [`perfanalysis-mcp/README.md`](perfanalysis-mcp/README.md)
     - [`perfreport-mcp/README.md`](perfreport-mcp/README.md)
     - [`confluence-mcp/README.md`](confluence-mcp/README.md)

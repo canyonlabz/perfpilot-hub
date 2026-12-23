@@ -92,7 +92,7 @@ aspire certs trust      # one-time trust of the Aspire dev HTTPS certificate
 
 ## 🧱 What's orchestrated
 
-Running `aspire run` brings up **14 resources**:
+Running `aspire run` brings up **15 resources** by default (14 with PerfViz disabled):
 
 | Group | Resource | Port |
 |---|---|---|
@@ -134,6 +134,15 @@ dotnet user-secrets remove "PERFVIZ_ENABLED" --id perfpilot-aspire-apphost
 ```
 
 Check [PerfViz health](http://127.0.0.1:8119/perfpilot-mcp-perfviz/health) and the Gateway logs in the Aspire dashboard. When disabled, the PerfViz resource and Gateway mount should both be absent.
+
+### 🔎 Verify a saved dashboard
+
+1. Confirm that the [PerfViz resource](../mcp-perf-suite/perfviz-mcp/README.md) and Gateway are healthy. Verify that the saved run contains `blazemeter/aggregate_performance_report.csv`. The raw `test-results.csv` enables timeline charts.
+2. In an MCP Apps client such as Cursor, connect to the regular [Gateway endpoint](http://127.0.0.1:8125/perfpilot-mcp-gateway/mcp). Enable only one Gateway offering this tool.
+3. Ask for `perfviz_show_test_run_dashboard` with the numeric `test_run_id` as a string. Expect Summary, Timeline Report and Request Stats, plus a text summary. A text-only client receives the summary.
+4. If only text appears in a compatible client, check discovery of the `ui://perfviz/` renderer, then inspect PerfViz and Gateway logs in the Aspire dashboard. PerfViz uses JSON responses for its bundled renderer.
+
+Only grant access to users permitted to read all mounted runs. Use test labels that do not contain sensitive data.
 
 ## 🔄 Typical day-to-day workflow
 

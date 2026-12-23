@@ -1,0 +1,25 @@
+# Shared by standalone and full-stack Compose. Select one variant via extends.
+# Keep both variants on the same image and never forward the full stack's env_file.
+x-perfviz: &perfviz
+  build:
+    context: ../..
+    dockerfile: docker/perfviz-mcp/Dockerfile
+    args:
+      ENABLE_CORP_CA: ${ENABLE_CORP_CA:-false}
+  image: perfpilot-mcp-perfviz:latest
+  container_name: perfpilot-mcp-perfviz
+  environment:
+    DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-local}
+  ports:
+    - "127.0.0.1:8119:8119"
+  volumes:
+    - ../../mcp-perf-suite/artifacts:/app/artifacts:ro
+  restart: unless-stopped
+
+services:
+  perfviz-true:
+    <<: *perfviz
+    scale: 1
+  perfviz-false:
+    <<: *perfviz
+    scale: 0

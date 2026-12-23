@@ -67,7 +67,7 @@ Resources defined in `apphost.cs` reference assets in two places:
 
 ## 🧱 What's Orchestrated
 
-Running `aspire run` from `aspire/` brings up **14 resources**:
+Running `aspire run` from `aspire/` brings up **15 resources** by default (14 with PerfViz disabled):
 
 | Group | Resource | Port | Notes |
 |---|---|---|---|
@@ -80,6 +80,7 @@ Running `aspire run` from `aspire/` brings up **14 resources**:
 | | `perfpilot-mcp-confluence` | 8115 | |
 | | `perfpilot-mcp-perfmemory` | 8116 | Reads shared Postgres on `perfmemory` DB |
 | | `perfpilot-mcp-github` | 8118 | Pushes JMX to non-main branches |
+| | `perfpilot-mcp-perfviz` | 8119 | [Saved-run dashboards and opt-out](../../aspire/README.md#-perfviz) |
 | **MCP (direct)** | `perfpilot-mcp-playwright` | 8117 | Not gateway-mounted (stateful browser sessions) |
 | **Gateway** | `perfpilot-mcp-gateway` | 8125 | Single entry point for Cursor / agents |
 | **Agent backend** | `perfpilot-a2a` | 8101 | Python / FastAPI — Agent-to-Agent protocol |
@@ -373,7 +374,7 @@ workaround and will become unnecessary once real authentication lands.
 
 ### Port already in use
 
-Default ports: `5432, 8101, 8102, 8110-8118, 8125`. Stop any existing
+Default ports: `5432, 8101, 8102, 8110-8119, 8125`. Stop any existing
 `docker compose` stack or other services holding those ports before
 `aspire run`.
 

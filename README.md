@@ -91,6 +91,7 @@ perfpilot-hub/
 │   ├── jmeter-mcp/        # JMeter script generation and execution tools
 │   ├── msteams-mcp/       # MS Teams notifications (optional, local only)
 │   ├── perfanalysis-mcp/  # Performance analysis and correlation tools
+│   ├── perfviz-mcp/       # Interactive dashboards for saved performance results
 │   ├── perfmemory-mcp/    # AI memory backed by PostgreSQL, pgvector, and Apache AGE
 │   ├── perfreport-mcp/    # Report generation tools
 │   ├── sharepoint-mcp/    # SharePoint artifact storage (optional, local only)

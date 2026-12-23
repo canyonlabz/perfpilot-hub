@@ -1,8 +1,8 @@
 # 🌐 perfpilot-mcp-gateway
 
-Gateway MCP server — a slim Python-only aggregator that mounts the eight
+Gateway MCP server — a slim Python-only aggregator that mounts the configured
 gateway-mounted MCPs (blazemeter, datadog, jmeter, perfanalysis, perfreport,
-confluence, perfmemory, github) as a single unified endpoint. Clients only
+confluence, perfmemory, github and optional perfviz) as a single unified endpoint. Clients only
 need to know one URL to reach the entire suite.
 
 > 🧩 Part of the **[PerfPilot Hub Docker suite](../README.md)**. See the top-level
@@ -27,18 +27,21 @@ need to know one URL to reach the entire suite.
 ## 🎯 Capabilities
 
 The Gateway MCP does not expose its own performance-testing tools. Instead,
-it uses FastMCP's `create_proxy()` + `mount()` API to aggregate eight upstream
+it uses FastMCP's `create_proxy()` + `mount()` API to aggregate up to nine upstream
 MCPs over streamable-HTTP transport. Every mounted tool appears under a
 namespace matching the upstream MCP's name:
 
-- `jmeter.*` — tools from `perfpilot-mcp-jmeter`
-- `blazemeter.*` — tools from `perfpilot-mcp-blazemeter`
-- `datadog.*` — tools from `perfpilot-mcp-datadog`
-- `perfanalysis.*` — tools from `perfpilot-mcp-perfanalysis`
-- `perfreport.*` — tools from `perfpilot-mcp-perfreport`
-- `confluence.*` — tools from `perfpilot-mcp-confluence`
-- `perfmemory.*` — tools from `perfpilot-mcp-perfmemory`
-- `github.*` — tools from `perfpilot-mcp-github`
+- `jmeter_*` — tools from `perfpilot-mcp-jmeter`
+- `blazemeter_*` — tools from `perfpilot-mcp-blazemeter`
+- `datadog_*` — tools from `perfpilot-mcp-datadog`
+- `perfanalysis_*` — tools from `perfpilot-mcp-perfanalysis`
+- `perfreport_*` — tools from `perfpilot-mcp-perfreport`
+- `confluence_*` — tools from `perfpilot-mcp-confluence`
+- `perfmemory_*` — tools from `perfpilot-mcp-perfmemory`
+- `github_*` — tools from `perfpilot-mcp-github`
+- `perfviz_show_test_run_dashboard` — saved test results from [PerfViz](../perfviz-mcp/README.md)
+
+The full stack supplies `MCP_URL_PERFVIZ`. Setting `PERFVIZ_ENABLED=false` disables the mount even if a URL is configured. For a standalone Gateway, supply a PerfViz URL reachable from its container. The browser client still connects only to the Gateway.
 
 Playwright is **not** mounted through the gateway — the vendor image serves
 at the bare `/mcp` path and does not support the per-service URL prefix that
