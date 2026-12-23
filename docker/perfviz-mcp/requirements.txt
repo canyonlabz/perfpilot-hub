@@ -1,0 +1,10 @@
+# MCP server and stdio / Streamable HTTP transports
+fastmcp==4.2.10
+# Platform and container configuration
+PyYAML==6.0.3
+# HTTP health route request and response types
+starlette==1.11.2
+# Console logging locally and structured JSON logs in cloud mode
+structlog==25.5.0
+# Identify closed HTTP streams during session teardown
+anyio==4.16.0

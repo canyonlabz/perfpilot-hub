@@ -1,0 +1,14 @@
+server:
+  name: "perfviz-mcp"
+  version: "0.1.0"
+  description: >-
+    Interactive dashboards for performance testing workflows that help engineers
+    explore test results, correlate infrastructure metrics with KPIs, and
+    interpret performance analysis findings.
+  build:
+    date: "2026-12-22"
+
+artifacts:
+  # Empty selects mcp-perf-suite/artifacts locally or /app/artifacts in Docker.
+  # Use an absolute path visible to the process for an external location.
+  artifacts_path: ""
