@@ -25,9 +25,11 @@ For HTTP, follow the [container instructions](../../docker/perfviz-mcp/README.md
 
 The first [dashboard](dashboards/README.md) will read BlazeMeter exports from a read-only mount at `/app/artifacts`. BlazeMeter produces the same files for runs using JMeter, Gatling or Locust scripts. PerfViz will leave these files unchanged.
 
-## 🗺️ Planned Aspire integration
+## 🔌 Aspire integration
 
-Once registered in Aspire, `perfpilot-mcp-perfviz` will start by default. The planned opt-out is `PERFVIZ_ENABLED=false` in AppHost configuration. The Gateway will expose `perfviz_show_test_run_dashboard` with a string `run_id`. The first reference run is `84264638`. These settings and the dashboard tool are pending integration.
+Aspire starts `perfpilot-mcp-perfviz` by default on port 8119 and supplies its URL to the Gateway. See the [Aspire guide](../../aspire/README.md#-perfviz) to opt out with `PERFVIZ_ENABLED=false`. Changing the YAML path does not change the AppHost bind mount.
+
+ The Gateway will expose `perfviz_show_test_run_dashboard` with a string `run_id`. The first reference run is `84264638`. The dashboard tool is pending migration.
 
 ## 📦 Dependency maintenance
 

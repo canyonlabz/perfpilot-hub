@@ -31,9 +31,9 @@ Leave `artifacts.artifacts_path` empty for this mount. For a different container
 
 ## 🔧 Operations
 
-- The build copies [config/config.yaml](config/config.yaml) into the image. Rebuild and recreate the container after changing the file or source. The `:latest` tag alone does not refresh a running container.
+- The build copies [config/config.example.yaml](config/config.example.yaml) and any local `config/config.yaml` override into the image. Rebuild and recreate the container after changing the file or source. The `:latest` tag alone does not refresh a running container.
 - For corporate CA support, add `--build-arg ENABLE_CORP_CA=true` when building with the approved certificates in `docker/certs/corporate/`.
 - `DEPLOYMENT_MODE=local` selects console logging. Use `cloud` for structured JSON logging. Keep the same image tag for both.
 - If the health check fails, verify the port mapping and prefix. A healthy response confirms the server is listening. It does not check artifact availability.
 
-Aspire is the primary integration target. The standalone commands above support isolated diagnostics. See the [service guide](../../mcp-perf-suite/perfviz-mcp/README.md) for planned integration and dashboard behavior.
+Aspire is the primary integration target. The standalone commands above support isolated diagnostics. See the [service guide](../../mcp-perf-suite/perfviz-mcp/README.md) for Aspire integration and planned dashboard behavior.

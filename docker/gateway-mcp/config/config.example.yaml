@@ -4,6 +4,9 @@ server:
   host: "0.0.0.0"
   port: 8000
 
+mcp_urls:
+  perfviz: ""  # Aspire supplies MCP_URL_PERFVIZ when enabled.
+
 servers:
   # Core servers (Docker-eligible)
   jmeter: true

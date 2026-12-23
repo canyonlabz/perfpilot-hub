@@ -27,12 +27,14 @@ proxied through the gateway with full isolation.
 │  gateway-mcp/gateway.py               port 8125 (http)  │
 │  FastMCP("perfpilot-hub")                               │
 ├─────────────────────────────────────────────────────────┤
-│  8 servers mounted via create_proxy():                  │
+│  Up to 9 servers via create_proxy():                    │
 │                                                         │
 │  ⚡ jmeter       │ 🔥 blazemeter  │ 📊 datadog         │
 │  🔬 perfanalysis │ 📝 perfreport  │ 📚 confluence      │
-│  🧠 perfmemory   │ 🐙 github                           │
+│  🧠 perfmemory   │ 🐙 github      │ 📊 perfviz          │
 └─────────────────────────────────────────────────────────┘
+
+Aspire supplies `MCP_URL_PERFVIZ` by default. Setting `PERFVIZ_ENABLED=false` skips this mount even when `mcp_urls.perfviz` contains a URL. The initial PerfViz catalog is empty.
 
 Not gateway-mounted (require browser-based auth):
   💬 msteams   │ 📁 sharepoint
@@ -47,7 +49,7 @@ HTTP endpoint.
 ## 📋 Prerequisites
 
 - ✅ Python 3.12+
-- ✅ All 8 gateway-mounted MCP servers set up with their own `.venv` and dependencies installed
+- ✅ All configured remote MCP servers set up with their own `.venv` and dependencies installed
 - ✅ FastMCP v3.4.x+ installed in the gateway venv
 
 ---

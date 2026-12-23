@@ -21,7 +21,7 @@ WORKDIR /app/perfviz-mcp
 COPY mcp-perf-suite/perfviz-mcp/perfviz.py ./
 COPY mcp-perf-suite/perfviz-mcp/utils/ ./utils/
 COPY mcp-perf-suite/perfviz-mcp/dashboards/ ./dashboards/
-COPY docker/perfviz-mcp/config/config.yaml ./
+COPY docker/perfviz-mcp/config/config*.yaml ./
 COPY docker/perfviz-mcp/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
     && chmod +x /usr/local/bin/entrypoint.sh \

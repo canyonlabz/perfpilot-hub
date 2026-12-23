@@ -28,6 +28,8 @@ MOUNT_ENV = (
     "MCP_URL_CONFLUENCE",
     "MCP_URL_PERFMEMORY",
     "MCP_URL_GITHUB",
+    "MCP_URL_PERFVIZ",
+    "PERFVIZ_ENABLED",
 )
 
 
@@ -146,9 +148,11 @@ async def test_unmodified_proxy_advertised_uri_is_unreadable(prefab_child, monke
 # Gateway with transform — full contract
 # ---------------------------------------------------------------------------
 
-async def test_gateway_advertised_prefab_uri_is_readable(prefab_child, monkeypatch):
+@pytest.mark.parametrize("namespace", ["blazemeter", "perfviz"])
+async def test_gateway_advertised_prefab_uri_is_readable(prefab_child, monkeypatch, namespace):
     _clear_mount_env(monkeypatch)
-    monkeypatch.setenv("MCP_URL_BLAZEMETER", prefab_child.url)
+    monkeypatch.setenv(f"MCP_URL_{namespace.upper()}", prefab_child.url)
+    tool_name = f"{namespace}_show_view"
     with gateway_modules() as gateway:
         async with Client(prefab_child.url) as child, Client(gateway.gateway) as client:
             child_tools = {tool.name: tool for tool in await child.list_tools()}
@@ -156,9 +160,9 @@ async def test_gateway_advertised_prefab_uri_is_readable(prefab_child, monkeypat
             child_html, child_mime = await _read(child, child_uri)
 
             tools = {tool.name: tool for tool in await client.list_tools()}
-            advertised = _ui_uri(tools["blazemeter_show_view"])
+            advertised = _ui_uri(tools[tool_name])
             listed = [str(resource.uri) for resource in await client.list_resources()]
-            assert advertised == f"ui://blazemeter/{child_uri.split('://', 1)[1]}"
+            assert advertised == f"ui://{namespace}/{child_uri.split('://', 1)[1]}"
             assert advertised in listed
             html, mime = await _read(client, advertised)
             assert mime == child_mime == "text/html;profile=mcp-app"
@@ -167,14 +171,35 @@ async def test_gateway_advertised_prefab_uri_is_readable(prefab_child, monkeypat
                 child_html.encode()
             ).hexdigest()
 
-            looked_up = await gateway.gateway.get_tool("blazemeter_show_view")
+            looked_up = await gateway.gateway.get_tool(tool_name)
             assert _ui_uri(looked_up) == advertised
 
             again = {tool.name: tool for tool in await client.list_tools()}
-            assert _ui_uri(again["blazemeter_show_view"]) == advertised
+            assert _ui_uri(again[tool_name]) == advertised
 
             child_after = {tool.name: tool for tool in await child.list_tools()}
             assert _ui_uri(child_after["show_view"]) == child_uri
+
+
+async def test_perfviz_opt_out_preserves_other_mounts(prefab_child, monkeypatch):
+    _clear_mount_env(monkeypatch)
+    monkeypatch.setenv("PERFVIZ_ENABLED", "false")
+    monkeypatch.setenv("MCP_URL_PERFVIZ", prefab_child.url)
+    monkeypatch.setenv("MCP_URL_BLAZEMETER", prefab_child.url)
+    with gateway_modules() as gateway:
+        async with Client(gateway.gateway) as client:
+            names = {tool.name for tool in await client.list_tools()}
+            assert "blazemeter_show_view" in names
+            assert not any(name.startswith("perfviz_") for name in names)
+            assert not any(str(r.uri).startswith("ui://perfviz/") for r in await client.list_resources())
+        monkeypatch.delenv("MCP_URL_PERFVIZ")
+        monkeypatch.setitem(gateway.mcp_urls_cfg, "perfviz", prefab_child.url)
+        assert gateway._resolve_url("perfviz", "MCP_URL_PERFVIZ") == ""
+        monkeypatch.setenv("PERFVIZ_ENABLED", "true")
+        assert gateway._resolve_url("perfviz", "MCP_URL_PERFVIZ") == prefab_child.url
+        monkeypatch.setenv("PERFVIZ_ENABLED", "invalid")
+        with pytest.raises(ValueError, match="PERFVIZ_ENABLED"):
+            gateway._resolve_url("perfviz", "MCP_URL_PERFVIZ")
 
 
 async def test_gateway_custom_ui_and_ordinary_resource(prefab_child, monkeypatch):

@@ -63,16 +63,21 @@ const string repoRoot = "../";
 const string artifactsHost = "../mcp-perf-suite/artifacts";
 const string artifactsContainer = "/app/artifacts";
 const string deploymentMode = "local";
+if (!bool.TryParse(builder.Configuration["PERFVIZ_ENABLED"] ?? "true", out var perfvizEnabled))
+{
+    throw new InvalidOperationException("PERFVIZ_ENABLED must be true or false.");
+}
 
 IResourceBuilder<ContainerResource> AddMcp(
     string name,
     string dockerfile,
-    int port)
+    int port,
+    bool readOnlyArtifacts = false)
 {
     return builder.AddDockerfile(name, repoRoot, dockerfile)
         .WithImageTag("latest")
         .WithHttpEndpoint(port: port, targetPort: port, name: "http")
-        .WithBindMount(artifactsHost, artifactsContainer)
+        .WithBindMount(artifactsHost, artifactsContainer, isReadOnly: readOnlyArtifacts)
         .WithEnvironment("DEPLOYMENT_MODE", deploymentMode);
 }
 
@@ -208,6 +213,7 @@ var gateway = builder.AddDockerfile("perfpilot-mcp-gateway", repoRoot, "docker/g
     .WithEnvironment("MCP_URL_CONFLUENCE", "http://perfpilot-mcp-confluence:8115/perfpilot-mcp-confluence/mcp")
     .WithEnvironment("MCP_URL_PERFMEMORY", "http://perfpilot-mcp-perfmemory:8116/perfpilot-mcp-perfmemory/mcp")
     .WithEnvironment("MCP_URL_GITHUB", "http://perfpilot-mcp-github:8118/perfpilot-mcp-github/mcp")
+    .WithEnvironment("PERFVIZ_ENABLED", perfvizEnabled ? "true" : "false")
     .WithExternalHttpEndpoints()
     .WaitFor(blazemeter)
     .WaitFor(datadog)
@@ -217,6 +223,14 @@ var gateway = builder.AddDockerfile("perfpilot-mcp-gateway", repoRoot, "docker/g
     .WaitFor(confluence)
     .WaitFor(perfmemory)
     .WaitFor(github);
+
+if (perfvizEnabled)
+{
+    var perfviz = AddMcp("perfpilot-mcp-perfviz", "docker/perfviz-mcp/Dockerfile", 8119,
+        readOnlyArtifacts: true);
+    gateway.WithEnvironment("MCP_URL_PERFVIZ", "http://perfpilot-mcp-perfviz:8119/perfpilot-mcp-perfviz/mcp")
+        .WaitFor(perfviz);
+}
 
 const string gatewayMcpUrl = "http://perfpilot-mcp-gateway:8125/perfpilot-mcp-gateway/mcp";
 const string playwrightMcpUrl = "http://perfpilot-mcp-playwright:8117/mcp";
