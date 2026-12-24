@@ -30,11 +30,11 @@ The [reader](adapters/blazemeter.py) reads existing files under `<artifacts_path
 | File | Use | Size limit |
 |---|---|---|
 | `aggregate_performance_report.csv` | Required. Read the ALL summary and individual request values directly. | 65,536 bytes |
-| `test-results.csv` | Optional. Group request starts by UTC minute for timeline charts. | 1,000,000 bytes |
+| `test-results.csv` | Optional. Group request starts by UTC minute for timeline charts. | Streamed in 50,000-row batches |
 
 Missing samples leave the summary and requests available. If samples exist, their counts and failures must match each request in the aggregate. The reader rejects redirected files and gaps between minutes. It returns only selected fields and keeps all requests for the [dashboard](dashboards/performance/README.md) to rank.
 
-Rates use a 60-second denominator even for partial edge minutes. Each point includes its sample count and nearest-rank P90. Treat percentiles from small buckets with care.
+Rates use a 60-second denominator even for partial edge minutes. Each point includes its sample count and P90 with Pandas linear interpolation across the complete minute. Virtual users are estimated by summing per-engine thread peaks when Hostname is present. Otherwise the chart uses the minute maximum. Memory usage depends on distinct durations and engines per minute, plus the current batch. Treat percentiles from small buckets with care.
 
 Run `python -m pytest -q tests/perfviz_mcp` from the repository root. The reference check skips when the saved CSVs are unavailable. Synthetic tests use temporary files.
 

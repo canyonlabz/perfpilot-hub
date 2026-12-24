@@ -45,7 +45,7 @@ def test_published_values_and_raw_field_isolation(tmp_path, export, reader):
     assert result.requests[0]["ErrorPct"] == 100
     assert "private-marker" not in repr(result)
     assert result.points == [dict(minute="00:00", users=3, hits=0.1, errors=1,
-                                  errorRate=0.017, p90=6, mean=3.5, count=6)]
+                                  errorRate=0.017, p90=5.5, mean=3.5, count=6)]
 
 
 def test_optional_samples(tmp_path, export, reader):
@@ -84,6 +84,8 @@ def test_invalid_id_rejected(tmp_path, reader, test_run_id):
     (AGGREGATE, "extra", "samples"),
     (AGGREGATE, "TC01_TS02_Homepage", "TC01_TS01_Login"),
     (SAMPLES, "true", "invalid"),
+    (SAMPLES, "allThreads", "missing"),
+    (SAMPLES, "5000,6,3,true", "5000,6,3,false"),
     (SAMPLES, "TC01_TS02_Homepage", "TC01_TS01_Login"),
     (SAMPLES, "5000,6", "120000,6"),
     (SAMPLES, "5000,6", "5000,-1"),
@@ -101,7 +103,7 @@ def test_bad_export(tmp_path, export, reader, filename, old, new):
 
 
 @pytest.mark.parametrize("filename", [AGGREGATE, SAMPLES])
-def test_invalid_or_oversized_file(tmp_path, export, reader, filename):
+def test_invalid_export_bytes(tmp_path, export, reader, filename):
     path = export / filename
     for content in (b"", b"\\xff", b"x" * 1_000_001):
         path.write_bytes(content)
@@ -143,8 +145,53 @@ def test_saved_reference_run(reader):
     assert result.total["Samples"] == 600 and result.total["Errors"] == 0
     assert result.total["Mean"] == pytest.approx(61.46333333333333)
     assert [result.total[k] for k in ("P90", "P95", "P99")] == [89, 132, 514]
-    assert [(p["count"], p["p90"]) for p in result.points] == [(2, 725), (470, 93), (128, 71)]
+    assert [(p["count"], p["p90"]) for p in result.points] == [(2, 671.6), (470, 93), (128, 70.3)]
     assert len(result.requests) == 6
     for metric, name, value in (("P90", "TC01_TS01_Login", 169), ("P95", "TC02_TS02_Add Product to Cart", 404)):
         top = max(result.requests, key=lambda row: row[metric])
         assert (top["Transaction"], top[metric]) == (name, value)
+
+
+@pytest.mark.parametrize("batch", [1, 3, 11])
+def test_unordered_engine_peaks_and_percentile(tmp_path, export, reader, monkeypatch, batch):
+    monkeypatch.setattr(reader, "CHUNK_ROWS", batch)
+    path = export / SAMPLES
+    header, *lines = path.read_text(encoding="utf-8").splitlines()
+    samples = []
+    for i, line in enumerate(lines):
+        fields = line.split(",")
+        fields[0] = str((i % 2) * 60_000 + i)
+        fields[2] = str(i + 1)
+        fields[-1] = "A" if i < 4 else "B"
+        samples.append(",".join(fields))
+    path.write_text("\n".join([header, *reversed(samples)]), encoding="utf-8-sig")
+    result = reader.read_run(tmp_path, RUN)
+    assert [p["users"] for p in result.points] == [8, 10]
+    assert [p["errors"] for p in result.points] == [1, 0]
+    assert [p["p90"] for p in result.points] == [4.6, 5.6]
+    assert result.window == "01 Jan 1970 · 00:00:00–00:01:00 UTC"
+
+
+def test_large_export_without_hostname(tmp_path, export, reader):
+    import pandas as pd
+
+    n = 50_013
+    (export / AGGREGATE).write_text(
+        "labelName,samples,errorsCount,avgThroughput,avgResponseTime,90line,95line,99line\n"
+        + "".join(f"{name},{n},0,1,42,60,70,80\n" for name in ("ALL", "NA")), encoding="utf-8"
+    )
+    path = export / SAMPLES
+    durations = [i % 101 for i in range(n)]
+    with path.open("w", encoding="utf-8") as f:
+        f.write("label,success,extra,elapsed,timeStamp,allThreads\n")
+        for i, ms in enumerate(durations):
+            f.write(f"NA,true,unused,{ms},{i},{i % 7}\n")
+    assert path.stat().st_size > 1_000_000
+    before = hashlib.sha256(path.read_bytes()).digest()
+    result = reader.read_run(tmp_path, RUN)
+    assert result.requests[0]["Transaction"] == "NA"
+    assert result.total["P90"] == 60
+    point, = result.points
+    assert point["count"] == n and point["users"] == 6
+    assert point["p90"] == pytest.approx(pd.Series(durations).quantile(0.9))
+    assert hashlib.sha256(path.read_bytes()).digest() == before

@@ -10,3 +10,5 @@ structlog==25.5.0
 anyio==4.16.0
 # Bundled interactive dashboard renderer and components
 prefab-ui==0.22.0
+# Read selected BlazeMeter sample columns in incremental batches
+pandas==2.3.3

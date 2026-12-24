@@ -42,7 +42,7 @@ def overview(total: dict[str, Any], points: list[dict[str, Any]]) -> None:
             LineChart(data=points, xAxis="minute", height=220, showDots=True, animate=False,
                       series=[ChartSeries(dataKey="p90", label="P90 (ms)", color="#d77910")])
     Text("Requests by minute · " + "   /   ".join(f"{p['minute']} — {p['count']}" for p in points))
-    Text("P90 uses the nearest rank within each UTC minute. Rates use 60 seconds even for "
+    Text("P90 uses linear interpolation within each UTC minute. Rates use 60 seconds even for "
          "partial minutes. Cards use the run aggregate.", css_class="text-sm text-muted-foreground")
 
 

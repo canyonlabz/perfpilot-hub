@@ -3,12 +3,15 @@
 import csv
 import io
 import math
-from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
+from processors.time_series import build_timeline
+
+CHUNK_ROWS = 50_000
 METRICS = {"Mean": "avgResponseTime", "P90": "90line", "P95": "95line", "P99": "99line"}
 
 
@@ -75,57 +78,35 @@ def _aggregate(directory: Path):
     return total, records
 
 
-def _clock(ms: int, fmt: str) -> str:
-    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime(fmt)
-
-
 def _timeline(directory: Path, records: dict) -> tuple[str, list[dict[str, Any]]]:
+    path = directory / "test-results.csv"
+    if path.is_symlink() or path.resolve() != path:
+        raise ValueError
     try:
-        rows = _rows(directory, "test-results.csv", 1_000_000)
+        before = path.stat()
     except FileNotFoundError:
         return "", []
+    if not path.is_file():
+        raise ValueError
 
-    counts: Counter[str] = Counter()
-    failures: Counter[str] = Counter()
-    elapsed: dict[int, list[int]] = defaultdict(list)
-    errors: Counter[int] = Counter()
-    users: Counter[int] = Counter()
-    timestamps = []
-    for row in rows:
-        stamp, duration, threads = (int(row[k]) for k in ("timeStamp", "elapsed", "allThreads"))
-        label = row["label"]
-        if min(stamp, duration, threads) < 0 or label not in records:
+    required = {"timeStamp", "elapsed", "allThreads", "success", "label"}
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        # Check the original header before Pandas renames duplicate columns.
+        fields = next(csv.reader(source, strict=True), [])
+        if len(fields) != len(set(fields)) or not required.issubset(fields):
             raise ValueError
-        if row["success"] not in ("true", "false"):
-            raise ValueError
-        failed = int(row["success"] == "false")
-        counts[label] += 1
-        failures[label] += failed
-        timestamps.append(stamp)
-        minute = stamp // 60_000
-        elapsed[minute].append(duration)
-        errors[minute] += failed
-        users[minute] = max(users[minute], threads)
-
-    for label, record in records.items():
-        if (counts[label], failures[label]) != (record["Samples"], record["Errors"]):
-            raise ValueError
-    if max(elapsed) - min(elapsed) + 1 != len(elapsed):
-        raise ValueError  # Never draw a continuous line across a missing minute.
-
-    points = []
-    for minute, times in sorted(elapsed.items()):
-        count = len(times)
-        # Match the original full-minute rates, including partial edge buckets.
-        points.append(dict(
-            minute=_clock(minute * 60_000, "%H:%M"), users=users[minute],
-            hits=round(count / 60, 2), errors=errors[minute],
-            errorRate=round(errors[minute] / 60, 3),
-            p90=sorted(times)[math.ceil(0.9 * count) - 1],
-            mean=round(sum(times) / count, 2), count=count,
-        ))
-    window = _clock(min(timestamps), "%d %b %Y · %H:%M:%S") + "–" + _clock(max(timestamps), "%H:%M:%S UTC")
-    return window, points
+        source.seek(0)
+        selected = required | ({"Hostname"} & set(fields))
+        # Preserve literal labels such as NA, leading zeros and strict success flags.
+        with pd.read_csv(source, usecols=list(selected), dtype=str, na_filter=False,
+                         chunksize=CHUNK_ROWS) as chunks:
+            result = build_timeline(chunks, records)
+    after = path.stat()
+    if (before.st_ino, before.st_size, before.st_mtime_ns) != (
+        after.st_ino, after.st_size, after.st_mtime_ns
+    ):
+        raise ValueError
+    return result
 
 
 def read_run(root: Path, test_run_id: str) -> SavedRun:
