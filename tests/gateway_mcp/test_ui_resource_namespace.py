@@ -359,6 +359,17 @@ async def test_perfviz_dashboard_through_gateway(monkeypatch, tmp_path):
                 html, mime = await _read(client, advertised)
                 assert mime == child_mime == "text/html;profile=mcp-app"
                 assert html == child_html
+                missing = await client.call_tool(
+                    "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"},
+                    raise_on_error=False,
+                )
+                assert missing.is_error
+                assert "test-results.csv not found" in missing.content[0].text
+                (folder / "test-results.csv").write_text(
+                    "timeStamp,elapsed,allThreads,success,label\n"
+                    + "0,35,1,true,TC02_S01_Search\n" * 20,
+                    encoding="utf-8",
+                )
                 result = await client.call_tool(
                     "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"}
                 )

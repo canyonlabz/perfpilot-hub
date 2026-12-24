@@ -38,6 +38,10 @@ def dashboard(monkeypatch, tmp_path):
                       for label, p95 in zip(labels, [261, 76, 44, 404, 40, 71])),
             encoding="utf-8",
         )
+        path.with_name("test-results.csv").write_text(
+            "timeStamp,elapsed,allThreads,success,label\n"
+            + "".join(f"0,30,7,true,{label}\n" * 100 for label in labels)
+        )
         yield server.mcp, view, path
     finally:
         for key in list(sys.modules):
@@ -65,7 +69,7 @@ async def test_dashboard_contract(dashboard):
         payload = json.dumps(result.structured_content)
         assert "TC01_S01_Login" in payload and "TC02_TS02_Add Product to Cart" in payload and "404 ms" in payload
         assert "hidden-marker" not in payload
-        assert "Timeline unavailable" in payload
+        assert "P90 response time" in payload
     assert before == path.read_bytes()
 
 
@@ -116,6 +120,10 @@ def test_request_stats_rerank_200_labels(dashboard):
         + "".join(f"TC{i:03}_S01_Login,1,0,1,10,{i},{400-i},500,0,600\n" for i in range(200)),
         encoding="utf-8",
     )
+    path.with_name("test-results.csv").write_text(
+        "timeStamp,elapsed,allThreads,success,label\n"
+        + "".join(f"0,10,1,true,TC{i:03}_S01_Login\n" for i in range(200))
+    )
     rows = view.read_run(path.parents[2], TEST_RUN_ID).requests
     assert [r["P90"] for r in top_requests(rows, "P90")] == list(range(199, 189, -1))
     assert [r["P90"] for r in top_requests(rows, "P95")] == list(range(10))
@@ -135,3 +143,24 @@ def test_malformed_elapsed_is_rejected(dashboard, tmp_path, value):
     )
     with pytest.raises(ToolError, match="timeline"):
         view.show_test_run_dashboard(TEST_RUN_ID)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", ["folder", "aggregate_performance_report.csv", "test-results.csv"])
+async def test_missing_results_stop_before_rendering(dashboard, missing):
+    server, _, path = dashboard
+    if missing == "folder":
+        path.parent.rename(path.parent.with_name("away"))
+    else:
+        path.with_name(missing).unlink()
+    async with Client(server) as client:
+        result = await client.call_tool("show_test_run_dashboard", {"test_run_id": TEST_RUN_ID},
+                                        raise_on_error=False)
+    assert result.is_error and not result.structured_content
+    message = result.content[0].text
+    assert TEST_RUN_ID in message and str(path.parent) not in message
+    if missing == "folder":
+        assert "Pull the BlazeMeter results" in message and "start a new test" in message
+        assert not path.parent.exists()
+    else:
+        assert f"{missing} not found" in message

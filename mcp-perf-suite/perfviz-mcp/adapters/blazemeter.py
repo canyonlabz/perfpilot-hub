@@ -82,10 +82,7 @@ def _timeline(directory: Path, records: dict) -> tuple[str, list[dict[str, Any]]
     path = directory / "test-results.csv"
     if path.is_symlink() or path.resolve() != path:
         raise ValueError
-    try:
-        before = path.stat()
-    except FileNotFoundError:
-        return "", []
+    before = path.stat()
     if not path.is_file():
         raise ValueError
 
@@ -113,9 +110,16 @@ def read_run(root: Path, test_run_id: str) -> SavedRun:
     """Use reported aggregates for cards and requests, raw samples only for charts."""
     if not isinstance(test_run_id, str) or not test_run_id.isascii() or not test_run_id.isdecimal():
         raise ArtifactError("Expected a numeric BlazeMeter test_run_id.")
-    section = "aggregate"
+    section = "artifact root"
     try:
         directory = root.resolve(strict=True) / test_run_id / "blazemeter"
+        section = "BlazeMeter folder"
+        if directory.resolve() != directory:
+            raise ValueError
+        directory.stat()
+        if not directory.is_dir():
+            raise ValueError
+        section = "aggregate"
         total, records = _aggregate(directory)
         section = "timeline"
         window, points = _timeline(directory, records)
@@ -124,5 +128,15 @@ def read_run(root: Path, test_run_id: str) -> SavedRun:
             for label, row in sorted(records.items())
         ]
         return SavedRun(total, requests, window, points)
+    except FileNotFoundError:
+        if section == "BlazeMeter folder":
+            raise ArtifactError(
+                f"No BlazeMeter results folder found for run {test_run_id}. "
+                "Pull the BlazeMeter results for this run or start a new test."
+            ) from None
+        if section == "artifact root":
+            raise ArtifactError("Artifact storage not found. Check the PerfViz configuration.") from None
+        filename = "aggregate_performance_report.csv" if section == "aggregate" else "test-results.csv"
+        raise ArtifactError(f"{filename} not found for run {test_run_id}. Check the BlazeMeter export.") from None
     except (OSError, OverflowError, RuntimeError, ValueError, TypeError, KeyError, csv.Error):
         raise ArtifactError(f"Saved {section} unavailable or inconsistent.") from None

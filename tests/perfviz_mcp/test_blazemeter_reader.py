@@ -48,16 +48,18 @@ def test_published_values_and_raw_field_isolation(tmp_path, export, reader):
                                   errorRate=0.017, p90=5.5, mean=3.5, count=6)]
 
 
-def test_optional_samples(tmp_path, export, reader):
+def test_missing_samples(tmp_path, export, reader):
     (export / SAMPLES).unlink()
-    result = reader.read_run(tmp_path, RUN)
-    assert len(result.requests) == 6 and result.total["Samples"] == 6
-    assert result.window == "" and result.points == []
+    with pytest.raises(reader.ArtifactError, match="test-results.csv not found"):
+        reader.read_run(tmp_path, RUN)
 
 
 def test_reader_keeps_all_requests_even_for_ties(tmp_path, export, reader):
     labels = [f"TC{i:03}_S01_Custom" for i in reversed(range(200))]
-    (export / SAMPLES).unlink()
+    (export / SAMPLES).write_text(
+        "timeStamp,elapsed,allThreads,success,label\n"
+        + "".join(f"0,40,1,true,{name}\n" for name in labels), encoding="utf-8"
+    )
     (export / AGGREGATE).write_text(
         "labelName,samples,errorsCount,avgThroughput,avgResponseTime,90line,95line,99line\n"
         "ALL,200,0,10,40,50,60,70\n"

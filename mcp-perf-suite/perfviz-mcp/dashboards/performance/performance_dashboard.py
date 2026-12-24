@@ -27,9 +27,6 @@ def overview(total: dict[str, Any], points: list[dict[str, Any]]) -> None:
             if value is not None:
                 with Card(css_class="p-3"):
                     Metric(label=f"{label} ({unit})", value=f"{round(value, 2):g}")
-    if not points:
-        Text("Timeline unavailable · Only the aggregate export is present.")
-        return
     with Grid(columns={"default": 1, "lg": 2}, gap=3):
         with Card(css_class="p-4"):
             Heading("Load", level=3)
@@ -47,9 +44,6 @@ def overview(total: dict[str, Any], points: list[dict[str, Any]]) -> None:
 
 
 def timeline_report(points: list[dict[str, Any]]) -> None:
-    if not points:
-        Text("Timeline unavailable · Only the aggregate export is present.")
-        return
     Text("All requests · UTC minutes · Rates include partial minutes as full 60-second intervals.")
     with Grid(columns={"default": 1, "lg": 2}, gap=3):
         for key, title, unit, color in (
