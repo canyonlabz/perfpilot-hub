@@ -19,7 +19,7 @@ artifacts:
   artifacts_path: 'D:\PerfResults'
 ```
 
-On Linux or macOS use an absolute path such as `/srv/perfpilot/results`. Relative overrides are rejected. PerfViz does not create missing directories. Container users should mount the host directory read-only at `/app/artifacts`.
+On Linux or macOS use an absolute path such as `/srv/perfpilot/results`. Relative overrides are rejected. Mount the shared directory at `/app/artifacts` in containers. PerfViz never creates missing source runs.
 
 For HTTP, follow the [container instructions](../../docker/perfviz-mcp/README.md). Use the prefixed health endpoint for readiness and list tools to verify MCP connectivity.
 
@@ -32,7 +32,7 @@ The [reader](adapters/blazemeter.py) reads existing files under `<artifacts_path
 | `aggregate_performance_report.csv` | Required. Read the ALL summary and individual request values directly. | 65,536 bytes |
 | `test-results.csv` | Required. Group request starts by UTC minute for timeline charts. | Streamed in 50,000-row batches |
 
-If the BlazeMeter folder is missing, pull the results for that run or start a new test. If either CSV is missing, PerfViz names the missing file and stops immediately. It never starts a test, waits for extraction or generates missing source data. Sample counts and failures must match each request in the aggregate. The reader rejects redirected files and gaps between minutes. It returns only selected fields and keeps all requests for the [dashboard](dashboards/performance/README.md) to rank.
+If the BlazeMeter folder is missing, pull the results for that run or start a new test. If either CSV is missing, PerfViz names the missing file and stops immediately. It never starts a test, waits for extraction or generates missing source data. Sample counts and failures must match each request in the aggregate. The reader rejects redirected source files. A UTC minute with no samples has zero hits and errors, with unknown latency and user count. A sequence of idle minutes is displayed as one labeled break. It returns only selected fields and keeps all requests for the [dashboard](dashboards/performance/README.md) to rank.
 
 Rates use a 60-second denominator even for partial edge minutes. Each point includes its sample count and P90 with Pandas linear interpolation across the complete minute. Virtual users are estimated by summing per-engine thread peaks when Hostname is present. Otherwise the chart uses the minute maximum. Memory usage depends on distinct durations and engines per minute, plus the current batch. Treat percentiles from small buckets with care.
 
@@ -42,7 +42,7 @@ Run `python -m pytest -q tests/perfviz_mcp` from the repository root. The refere
 
 Aspire starts `perfpilot-mcp-perfviz` by default on port 8119 and supplies its URL to the Gateway. See the [Aspire guide](../../aspire/README.md#-perfviz) to opt out with `PERFVIZ_ENABLED=false`. Changing the YAML path does not change the AppHost bind mount.
 
-Call `perfviz_show_test_run_dashboard` through the Gateway or `show_test_run_dashboard` directly. Pass the numeric BlazeMeter master ID as a string in `test_run_id`. For example, for a saved run numbered 12345678, use the following arguments.
+Call `perfviz_show_test_run_dashboard` through the Gateway or `show_test_run_dashboard` directly. Pass the numeric BlazeMeter master ID as a string in `test_run_id`. Free-form artifact directory names are unsupported for this BlazeMeter dashboard. For example, for a saved run numbered 12345678, use the following arguments.
 
 ```json
 {"test_run_id": "12345678"}
@@ -53,6 +53,16 @@ Only expose the server to users authorized to view **all saved runs** under the 
 ## 📦 Dependency maintenance
 
 Keep direct imports synchronized across `pyproject.toml`, the local requirements file and the [image requirements](../../docker/perfviz-mcp/requirements.txt). Document each dependency's purpose and verify the image with `pip check`.
+
+### Timeline reuse
+
+The dashboard stores `timeline.csv` and `metadata.json` under `<test_run_id>/visualizations/performance/`. The shared mount is writable. The application limits writes to derived files in the selected run. Use a trusted artifact tree and trusted callers. A numeric ID does not grant per-user authorization.
+
+PerfViz validates both source paths and reads the small aggregate report on every request. A cache hit checks the aggregate hash, sample file identity, size and timestamps, calculation version, and the checksum of the cached timeline and metadata. It does not open `test-results.csv`. Treat completed exports as immutable. An in-place edit that preserves all tracked metadata can go undetected. To force a rebuild after such an edit, remove only the generated `metadata.json` for that run when no build is active.
+
+Concurrent hits can read the same timeline. During a cache miss, only one worker per run in the process builds the timeline. Another caller immediately receives the published Summary and Request Stats with an in-progress notice. Reopen the dashboard to retrieve the timeline. Independent processes can duplicate work. Missing files or detected inconsistencies still fail explicitly.
+
+Temporary files are replaced individually with metadata published last. Damaged or incompatible pairs trigger recalculation. Unwritable cache directories allow display without persistence.
 
 ### 🧪 Optional reader benchmarks
 

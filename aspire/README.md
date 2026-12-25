@@ -119,7 +119,7 @@ environment variables.
 
 ## 📊 PerfViz
 
-Aspire mounts the shared artifacts directory read-only at `/app/artifacts` for PerfViz. The other MCPs retain their existing access. The Gateway waits for PerfViz only when enabled.
+Aspire mounts the shared artifacts directory at `/app/artifacts` for PerfViz. Application code limits writes to `<test_run_id>/visualizations/performance/`. The other MCPs retain their existing access. The Gateway waits for PerfViz only when enabled.
 
 To opt out, set the AppHost key and restart Aspire. No secret or configuration change is required for the default. This key has no `Parameters:` prefix.
 

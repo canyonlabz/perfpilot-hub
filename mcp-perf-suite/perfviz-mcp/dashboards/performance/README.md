@@ -11,3 +11,5 @@ Inspect saved BlazeMeter results by `test_run_id`.
 Use the published aggregate values directly. Both CSV files are required. A missing file ends the request with a message identifying the file.
 
 Request Stats preserves the original label, including test-case and step prefixes such as `TC01_S01_Login` and `TC02_TS02_Homepage`. Each metric selects the ten highest values across the full report, breaking ties by label. Click **Request** to sort the selection alphanumerically. Switching the metric recalculates the selection.
+
+During generation, another request for the same uncached run shows Summary and Request Stats immediately. Reopen for charts. Idle intervals have zero observed hits and errors. The charts leave response time and user count undefined for these intervals.

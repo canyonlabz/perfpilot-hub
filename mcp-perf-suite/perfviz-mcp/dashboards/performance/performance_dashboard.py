@@ -1,4 +1,4 @@
-"""Prefab entry point for a read-only BlazeMeter snapshot."""
+"""Prefab entry point for a saved BlazeMeter snapshot."""
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,8 @@ def overview(total: dict[str, Any], points: list[dict[str, Any]]) -> None:
             if value is not None:
                 with Card(css_class="p-3"):
                     Metric(label=f"{label} ({unit})", value=f"{round(value, 2):g}")
+    if not points:
+        return
     with Grid(columns={"default": 1, "lg": 2}, gap=3):
         with Card(css_class="p-4"):
             Heading("Load", level=3)
@@ -59,14 +61,19 @@ def timeline_report(points: list[dict[str, Any]]) -> None:
 
 
 def show_test_run_dashboard(test_run_id: str) -> ToolResult:
-    """Explore a saved BlazeMeter test run by numeric test_run_id using read-only artifacts."""
+    """Explore a saved BlazeMeter test run by numeric test_run_id and cache its derived timeline."""
     root = Path(load_config()["artifacts"]["artifacts_path"])
     try:
-        run = read_run(root, test_run_id)
+        run = read_run(root, test_run_id, cache=True)
     except ArtifactError as exc:
         raise ToolError(str(exc)) from None
     total, rows = run.total, run.requests
     window, points = run.window, run.points
+    note = ""
+    if not points:
+        note = "Timeline generation is in progress. Reopen the dashboard shortly."
+    elif any(p["count"] == 0 for p in points):
+        note = "Idle intervals have no samples. Response times and virtual users are unknown."
     with Column(gap=4) as view:
         Text(f"BLAZEMETER   /   SAVED RUN {test_run_id}", css_class="text-xs font-semibold tracking-wide")
         Heading("Performance test results", level=2)
@@ -74,18 +81,21 @@ def show_test_run_dashboard(test_run_id: str) -> ToolResult:
         Text(f"{total['Samples']} samples · {len(rows)} transactions{duration} · P95 {total['P95']:g} ms")
         if window:
             Text(f"Sample window · {window}")
+        if note:
+            Text(note)
         with Tabs(value="Summary"):
             with Tab("Summary"):
                 with Column(gap=4):
                     overview(total, points)
-            with Tab("Timeline Report"):
-                with Column(gap=4):
-                    timeline_report(points)
+            if points:
+                with Tab("Timeline Report"):
+                    with Column(gap=4):
+                        timeline_report(points)
             with Tab("Request Stats"):
                 with Column(gap=4):
                     transactions(rows)
     return ToolResult(
         content=f"Run {test_run_id} · {total['Samples']} samples, {total['Errors']} errors, "
-                f"mean {total['Mean']:.2f} ms, P95 {total['P95']:g} ms. P90 {total['P90']:g} ms.",
+                f"mean {total['Mean']:.2f} ms, P95 {total['P95']:g} ms. P90 {total['P90']:g} ms." + (f" {note}" if note else ""),
         structured_content=PrefabApp(view=view),
     )

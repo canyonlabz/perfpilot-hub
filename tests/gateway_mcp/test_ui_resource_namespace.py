@@ -332,6 +332,8 @@ async def test_perfviz_dashboard_through_gateway(monkeypatch, tmp_path):
                 env.delitem(sys.modules, key)
         try:
             perfviz = importlib.import_module("perfviz")
+            reader = importlib.import_module("adapters.blazemeter")
+            cache_module = importlib.import_module("processors.timeline_cache")
             view = importlib.import_module("dashboards.performance.performance_dashboard")
             view.load_config = lambda: {"artifacts": {"artifacts_path": tmp_path}}
             child = HttpMcpServer(perfviz.mcp, path="/perfpilot-mcp-perfviz/mcp", json_response=True)
@@ -370,10 +372,31 @@ async def test_perfviz_dashboard_through_gateway(monkeypatch, tmp_path):
                     + "0,35,1,true,TC02_S01_Search\n" * 20,
                     encoding="utf-8",
                 )
+                with monkeypatch.context() as patch:
+                    patch.setattr(cache_module, "_active", {folder.parent.resolve()})
+                    busy = await client.call_tool(
+                        "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"}
+                    )
+                    assert "in progress" in busy.content[0].text
+                    assert "Request Stats" in str(busy.structured_content)
+                    assert "Timeline Report" not in str(busy.structured_content)
+
                 result = await client.call_tool(
                     "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"}
                 )
                 assert "Run 91234567 · 20 samples, 0 errors, mean 35.00 ms" in result.content[0].text
                 assert "TC02_S01_Search" in str(result.structured_content)
+                cache = folder.parent / "visualizations" / "performance"
+                assert (cache / "metadata.json").is_file()
+                # Rebuilding on the second HTTP call must fail this test.
+                def unexpected_build(*args):
+                    raise AssertionError("Expected a cached timeline")
+
+                monkeypatch.setattr(reader, "_timeline", unexpected_build)
+                again = await client.call_tool(
+                    "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"}
+                )
+                assert again.content[0].text == result.content[0].text
+                assert "Timeline Report" in str(again.structured_content)
     finally:
         child.stop()

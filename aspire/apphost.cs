@@ -71,13 +71,12 @@ if (!bool.TryParse(builder.Configuration["PERFVIZ_ENABLED"] ?? "true", out var p
 IResourceBuilder<ContainerResource> AddMcp(
     string name,
     string dockerfile,
-    int port,
-    bool readOnlyArtifacts = false)
+    int port)
 {
     return builder.AddDockerfile(name, repoRoot, dockerfile)
         .WithImageTag("latest")
         .WithHttpEndpoint(port: port, targetPort: port, name: "http")
-        .WithBindMount(artifactsHost, artifactsContainer, isReadOnly: readOnlyArtifacts)
+        .WithBindMount(artifactsHost, artifactsContainer)
         .WithEnvironment("DEPLOYMENT_MODE", deploymentMode);
 }
 
@@ -226,8 +225,7 @@ var gateway = builder.AddDockerfile("perfpilot-mcp-gateway", repoRoot, "docker/g
 
 if (perfvizEnabled)
 {
-    var perfviz = AddMcp("perfpilot-mcp-perfviz", "docker/perfviz-mcp/Dockerfile", 8119,
-        readOnlyArtifacts: true);
+    var perfviz = AddMcp("perfpilot-mcp-perfviz", "docker/perfviz-mcp/Dockerfile", 8119);
     gateway.WithEnvironment("MCP_URL_PERFVIZ", "http://perfpilot-mcp-perfviz:8119/perfpilot-mcp-perfviz/mcp")
         .WaitFor(perfviz);
 }

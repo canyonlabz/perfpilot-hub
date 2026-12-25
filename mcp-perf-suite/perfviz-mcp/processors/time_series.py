@@ -76,8 +76,21 @@ def build_timeline(chunks: Iterable[pd.DataFrame], records: dict) -> tuple[str, 
     for label, record in records.items():
         if (counts[label], failures[label]) != (record["Samples"], record["Errors"]):
             raise ValueError
-    if first is None or max(minutes) - min(minutes) + 1 != len(minutes):
-        raise ValueError  # Never draw a continuous line across a missing minute.
+    if first is None:
+        raise ValueError
 
     window = _clock(first, "%d %b %Y · %H:%M:%S") + "–" + _clock(last, "%H:%M:%S UTC")
-    return window, [bucket.point(m) for m, bucket in sorted(minutes.items())]
+    points = []
+    previous = first // 60_000 - 1
+    for minute, bucket in sorted(minutes.items()):
+        gap = minute - previous - 1
+        if gap:
+            # One break per idle interval keeps sparse timelines proportional to samples.
+            label = _clock((previous + 1) * 60_000, "%H:%M")
+            if gap > 1:
+                label += f" ({gap} min)"
+            points.append(dict(minute=label, users=None, hits=0, errors=0,
+                               errorRate=0, p90=None, mean=None, count=0))
+        points.append(bucket.point(minute))
+        previous = minute
+    return window, points

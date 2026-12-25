@@ -164,3 +164,27 @@ async def test_missing_results_stop_before_rendering(dashboard, missing):
         assert not path.parent.exists()
     else:
         assert f"{missing} not found" in message
+
+
+def test_busy_dashboard_keeps_aggregate_and_fallback(dashboard, monkeypatch):
+    _, view, path = dashboard
+    from processors import timeline_cache
+
+    monkeypatch.setattr(timeline_cache, "_active", {path.parent.parent.resolve()})
+    result = view.show_test_run_dashboard(TEST_RUN_ID)
+    payload = json.dumps(result.structured_content)
+    assert "Request Stats" in payload and "TC01_S01_Login" in payload
+    assert "Timeline Report" not in payload and "LineChart" not in payload
+    assert "in progress" in payload and "in progress" in result.content[0].text
+    assert "600 samples" in result.content[0].text
+
+
+def test_idle_gap_widget(dashboard):
+    _, view, path = dashboard
+    raw = path.with_name("test-results.csv")
+    raw.write_text(raw.read_text().replace("0,30,7,true", "120000,30,7,true", 1))
+    result = view.show_test_run_dashboard(TEST_RUN_ID)
+    payload = json.dumps(result.structured_content)
+    assert "Idle intervals" in result.content[0].text
+    assert "00:01" in payload and "Timeline Report" in payload and "Request Stats" in payload
+    assert '"p90": null' in payload

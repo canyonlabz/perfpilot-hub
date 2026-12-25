@@ -317,7 +317,7 @@ docker compose up --build -d
 - The build context is `../..` (repo root), so the compose file can `COPY`
   from both `docker/<component>/` and `mcp-perf-suite/<mcp>/`.
 
-**Optional PerfViz** — Windows and Mac full stacks enable PerfViz by default. Set `PERFVIZ_ENABLED=false` in `docker/.env` and rerun the same full-stack Compose command to select zero replicas and skip the Gateway mount. Use lowercase `true` or `false`. The [PerfViz guide](perfviz-mcp/README.md) covers standalone diagnostics and read-only access.
+**Optional PerfViz** — Windows and Mac full stacks enable PerfViz by default. Set `PERFVIZ_ENABLED=false` in `docker/.env` and rerun the same full-stack Compose command to select zero replicas and skip the Gateway mount. Use lowercase `true` or `false`. The [PerfViz guide](perfviz-mcp/README.md) covers standalone diagnostics and timeline cache permissions.
 
 **Standalone gateway** — brings up `perfpilot-mcp-gateway` alone. The standalone `.env.example` includes sample URLs using `host.docker.internal`, so
 you can bring up each MCP in its own compose and dial them from the gateway

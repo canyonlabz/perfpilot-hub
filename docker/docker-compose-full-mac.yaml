@@ -31,7 +31,7 @@
 #     perfpilot-mcp-confluence        :8115
 #     perfpilot-mcp-perfmemory        :8116
 #     perfpilot-mcp-github            :8118
-#     perfpilot-mcp-perfviz           :8119   (optional, read-only)
+#     perfpilot-mcp-perfviz           :8119   (optional)
 #
 #   Aggregator + standalone MCPs
 #     perfpilot-mcp-gateway           :8125   (aggregates enabled MCPs)
@@ -273,7 +273,7 @@ services:
       - "8118:8118"
 
   # ---------------------------------------------------------------------------
-  # PerfViz uses only its own settings and a read-only artifacts mount.
+  # PerfViz uses only its own settings and caches timelines under each run.
   # ---------------------------------------------------------------------------
   perfpilot-mcp-perfviz:
     extends:

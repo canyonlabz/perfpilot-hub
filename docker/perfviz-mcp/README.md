@@ -21,7 +21,7 @@ Use `docker compose down` in the same directory to stop the standalone service.
 
 Both modes default to `PERFVIZ_ENABLED=true`. Set lowercase `false` in the applicable file and reapply the same Compose project with `up -d` to select zero replicas. The service definition remains visible in `compose config`. In the full stack, the Gateway skips the mount. Set `true` to restore it. A shell variable takes precedence over the file.
 
-[Shared service settings](compose.service.yaml) are inherited by the three Compose entrypoints. Do not launch that file directly. The service gets no shared credentials. Only the deployment mode is passed from Compose into the container. The host port binds to loopback and the shared `mcp-perf-suite/artifacts` directory mounts read-only. The YAML artifact setting alone does not change that host mount.
+[Shared service settings](compose.service.yaml) are inherited by the three Compose entrypoints. Do not launch that file directly. The service gets no shared credentials. Only the deployment mode is passed from Compose into the container. The host port binds to loopback and the shared `mcp-perf-suite/artifacts` directory mounts read/write. PerfViz writes only derived files under `<test_run_id>/visualizations/performance/`. The YAML artifact setting alone does not change that host mount.
 
 ## 🛠️ Direct Docker build
 
@@ -48,11 +48,11 @@ Mount the directory containing the run folders. For example, if a CSV lives at `
 
 ```powershell
 docker run --rm -p 127.0.0.1:8119:8119 `
-  --mount "type=bind,source=D:\PerfResults,target=/app/artifacts,readonly" `
+  --mount "type=bind,source=D:\PerfResults,target=/app/artifacts" `
   perfpilot-mcp-perfviz:latest
 ```
 
-Leave `artifacts.artifacts_path` empty for this mount. For a different container destination, set it to the absolute Linux path inside the container. Grant the non-root process read and directory traversal permissions. Do not mount credentials or unrelated directories.
+Leave `artifacts.artifacts_path` empty for this mount. For a different container destination, set it to the absolute Linux path inside the container. Grant the non-root process read and directory traversal permissions, plus permission to create and update each run’s visualization directory. With a read-only mount the dashboard can still render without saving new timelines. Do not mount credentials or unrelated directories.
 
 ## 🔧 Operations
 

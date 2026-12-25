@@ -13,7 +13,7 @@ x-perfviz: &perfviz
   ports:
     - "127.0.0.1:8119:8119"
   volumes:
-    - ../../mcp-perf-suite/artifacts:/app/artifacts:ro
+    - ../../mcp-perf-suite/artifacts:/app/artifacts:rw
   restart: unless-stopped
 
 services:

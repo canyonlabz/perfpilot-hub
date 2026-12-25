@@ -1,4 +1,4 @@
-"""Read saved BlazeMeter exports without vendor calls or generated files."""
+"""Read saved BlazeMeter exports without vendor calls."""
 
 import csv
 import io
@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 
 from processors.time_series import build_timeline
+from processors.timeline_cache import cached_timeline, source_state
 
 CHUNK_ROWS = 50_000
 METRICS = {"Mean": "avgResponseTime", "P90": "90line", "P95": "95line", "P99": "99line"}
@@ -95,7 +96,8 @@ def _timeline(directory: Path, records: dict) -> tuple[str, list[dict[str, Any]]
         source.seek(0)
         selected = required | ({"Hostname"} & set(fields))
         # Preserve literal labels such as NA, leading zeros and strict success flags.
-        with pd.read_csv(source, usecols=list(selected), dtype=str, na_filter=False,
+        # A callable keeps the same column filter; pandas 2.3.3 stubs reject list[str] usecols.
+        with pd.read_csv(source, usecols=lambda column: column in selected, dtype=str, na_filter=False,
                          chunksize=CHUNK_ROWS) as chunks:
             result = build_timeline(chunks, records)
     after = path.stat()
@@ -106,7 +108,7 @@ def _timeline(directory: Path, records: dict) -> tuple[str, list[dict[str, Any]]
     return result
 
 
-def read_run(root: Path, test_run_id: str) -> SavedRun:
+def read_run(root: Path, test_run_id: str, *, cache: bool = False) -> SavedRun:
     """Use reported aggregates for cards and requests, raw samples only for charts."""
     if not isinstance(test_run_id, str) or not test_run_id.isascii() or not test_run_id.isdecimal():
         raise ArtifactError("Expected a numeric BlazeMeter test_run_id.")
@@ -120,9 +122,17 @@ def read_run(root: Path, test_run_id: str) -> SavedRun:
         if not directory.is_dir():
             raise ValueError
         section = "aggregate"
+        if cache:
+            aggregate_state = source_state(directory / "aggregate_performance_report.csv")
         total, records = _aggregate(directory)
         section = "timeline"
-        window, points = _timeline(directory, records)
+        if cache:
+            timeline = cached_timeline(
+                directory, total, aggregate_state, lambda: _timeline(directory, records)
+            )
+        else:
+            timeline = _timeline(directory, records)
+        window, points = timeline if timeline is not None else ("", [])
         requests = [
             dict(row, Transaction=label, ErrorPct=100 * row["Errors"] / row["Samples"])
             for label, row in sorted(records.items())
