@@ -14,9 +14,10 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 import yaml
 
 _BACKEND_DIR = Path(__file__).resolve().parents[3] / "agent-framework" / "backend"
@@ -58,6 +59,7 @@ def test_gateway_namespaces_match_config():
 
     config_namespaces = config["mcp_tools"]["allowed_namespaces"]
     assert sorted(namespaces) == sorted(config_namespaces)
+    assert config["mcp_tools"]["allowed_tools"] == ["perfviz_show_test_run_dashboard"]
 
 
 def _harness_double() -> MagicMock:
@@ -150,3 +152,33 @@ async def test_provision_unknown_project_is_a_resolver_error(tmp_path: Path) -> 
     assert result["ok"] is False
     assert result["error"]["phase"] == "env-resolver"
     assert "missing-project" in result["error"]["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("advertised, options, expected", [
+    (True, {}, True),
+    (False, {}, False),
+    (True, {"allowed_tools": []}, False),
+    (True, {"allowed_tools": ["perfviz_show_test_run_dashboard", "perfviz_other"]}, True),
+])
+async def test_execution_dashboard_is_an_exact_optional_grant(advertised, options, expected):
+    """Use native AG2 tool registration inside the Web-UI event-loop path."""
+    module = _load_execution_agent_module()
+    dashboard = "perfviz_show_test_run_dashboard"
+    schema = {"type": "object", "properties": {"test_run_id": {"type": "string"}},
+              "required": ["test_run_id"]}
+    names = ["blazemeter_start_test", "jmeter_analyze_jmeter_log", "datadog_metrics", "perfviz_other"]
+    if advertised:
+        names.append(dashboard)
+    catalog = [SimpleNamespace(name=name, input_schema=schema) for name in names]
+    tools = []
+    agent = SimpleNamespace(name="execution-agent", add_tool=tools.append)
+    with (
+        patch("services.mcp_client.resolve_gateway_url", return_value="http://localhost/mcp"),
+        patch("services.mcp_tool_registry._fetch_tool_catalog", AsyncMock(return_value=catalog)),
+    ):
+        count = module._register_gateway_tools(agent, {"mcp_tools": options})
+    assert count == len(tools)
+    assert {t.name for t in tools} == set(names[:2]) | ({dashboard} if expected else set())
+    if expected:
+        assert next(t for t in tools if t.name == dashboard).schema.function.parameters == schema

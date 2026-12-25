@@ -106,7 +106,7 @@ def build_execution_agent() -> Any:
         return agent
 
     _register_tools(agent)
-    gateway_tool_count = _register_gateway_tools(agent)
+    gateway_tool_count = _register_gateway_tools(agent, definition.config)
     log.info(
         "%s built — %d composite tools + %d gateway MCP tools (namespaces=%s)",
         AGENT_NAME, 4, gateway_tool_count, GATEWAY_MCP_NAMESPACES,
@@ -118,13 +118,14 @@ def build_execution_agent() -> Any:
 # Gateway MCP tool registration
 # =============================================================================
 
-def _register_gateway_tools(agent: Any) -> int:
+def _register_gateway_tools(agent: Any, config: dict) -> int:
     """Auto-discover and register gateway MCP tools for the execution-agent.
 
     Mirrors the script-agent's ``_register_gateway_tools`` pattern. Calls
     ``services.mcp_tool_registry.register_mcp_tools_on_agent`` with the
     ``GATEWAY_MCP_NAMESPACES`` allowlist so the agent's LLM sees the full
     ``blazemeter_*`` and ``jmeter_*`` tool catalog at inference time.
+    Allow only the saved-run dashboard from PerfViz when advertised.
 
     Handles the running-loop case via ``concurrent.futures.ThreadPoolExecutor``
     exactly like the script-agent (AG2's factory runs inside an existing
@@ -138,9 +139,19 @@ def _register_gateway_tools(agent: Any) -> int:
     import asyncio
 
     from services.mcp_client import resolve_gateway_url
-    from services.mcp_tool_registry import register_mcp_tools_on_agent
+    from services.mcp_tool_registry import PERFVIZ_DASHBOARD_TOOL, register_mcp_tools_on_agent
 
     gateway_url = resolve_gateway_url()
+    # Older operator configs predate the optional dashboard. An explicit [] opts out.
+    configured = (config.get("mcp_tools") or {}).get("allowed_tools", [PERFVIZ_DASHBOARD_TOOL])
+    allowed = []
+    if isinstance(configured, list) and PERFVIZ_DASHBOARD_TOOL in configured:
+        allowed.append(PERFVIZ_DASHBOARD_TOOL)
+
+    async def register() -> int:
+        return await register_mcp_tools_on_agent(
+            agent, gateway_url, GATEWAY_MCP_NAMESPACES, allowed_tools=allowed,
+        )
 
     try:
         loop = asyncio.get_running_loop()
@@ -150,15 +161,8 @@ def _register_gateway_tools(agent: Any) -> int:
     if loop and loop.is_running():
         import concurrent.futures
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(
-                asyncio.run,
-                register_mcp_tools_on_agent(agent, gateway_url, GATEWAY_MCP_NAMESPACES),
-            )
-            return future.result(timeout=30)
-    else:
-        return asyncio.run(
-            register_mcp_tools_on_agent(agent, gateway_url, GATEWAY_MCP_NAMESPACES),
-        )
+            return pool.submit(asyncio.run, register()).result(timeout=30)
+    return asyncio.run(register())
 
 
 # =============================================================================

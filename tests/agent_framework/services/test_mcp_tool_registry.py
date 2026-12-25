@@ -263,3 +263,26 @@ async def test_fastmcp_client_schema_and_error_contract(patch_catalog):
     error = json.loads(reg._extract_and_normalize(result))
     assert error["ok"] is False
     assert error["error"]["mcp_error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed", [False, True])
+async def test_perfviz_agent_uses_text_and_preserves_errors(monkeypatch, failed):
+    from unittest.mock import AsyncMock, MagicMock
+
+    name = "perfviz_show_test_run_dashboard"
+    args = {"test_run_id": "12345678"}
+    text = "test-results.csv not found" if failed else "Run 12345678 · 600 samples"
+    result = SimpleNamespace(is_error=failed, content=[SimpleNamespace(text=text)],
+                             data={"$prefab": {"private": "not for model context"}})
+    client = MagicMock()
+    client.return_value.__aenter__.return_value.call_tool = AsyncMock(return_value=result)
+    monkeypatch.setattr("fastmcp.Client", client)
+    monkeypatch.setattr("services.mcp_client.resolve_mcp_http_headers", AsyncMock(return_value={}))
+    monkeypatch.setattr("services.mcp_client.prepare_mcp_call", AsyncMock(return_value=args))
+    response = await reg._make_code_tool_wrapper(name, "http://localhost/mcp")(**args)
+    client.return_value.__aenter__.return_value.call_tool.assert_awaited_once_with(name, args)
+    if failed:
+        assert json.loads(response) == {"ok": False, "error": {"mcp_error": text}}
+    else:
+        assert response == text

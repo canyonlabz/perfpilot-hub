@@ -50,11 +50,13 @@ log = logging.getLogger(__name__)
 # Namespace -> retry classification
 # ---------------------------------------------------------------------------
 
+PERFVIZ_DASHBOARD_TOOL = "perfviz_show_test_run_dashboard"
+
 API_BASED_NAMESPACES: frozenset[str] = frozenset({
     "blazemeter", "datadog", "confluence",
 })
 CODE_BASED_NAMESPACES: frozenset[str] = frozenset({
-    "perfanalysis", "perfreport", "jmeter",
+    "perfanalysis", "perfreport", "jmeter", "perfviz",
     "perfmemory", "msteams", "sharepoint",
 })
 
@@ -195,6 +197,11 @@ async def _call_gateway_tool(
     else:
         async with Client(gateway_url) as c:
             result = await c.call_tool(tool_name, dispatch_args)
+    # The AG2 tool result is text. Keep the Prefab component tree out of model context.
+    if tool_name == PERFVIZ_DASHBOARD_TOOL and not result.is_error:
+        return "\n".join(c.text for c in result.content if hasattr(c, "text")) or (
+            "PerfViz returned no text summary."
+        )
     return _extract_and_normalize(result)
 
 

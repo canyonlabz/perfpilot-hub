@@ -252,8 +252,9 @@ async def test_start_performance_test_uses_direct_dispatch(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["datadog_get_metrics", "perfviz_show_test_run_dashboard_extra"])
 async def test_unknown_tool_returns_error(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, name: str,
 ) -> None:
     """A tool name that is neither composite nor MCP-prefixed should
     return an ``UnknownTool`` error."""
@@ -262,10 +263,23 @@ async def test_unknown_tool_returns_error(
     monkeypatch.setattr(specialist_agents, "_broadcast", AsyncMock())
 
     task = _make_execution_task(
-        payload={"tool": "datadog_get_metrics", "args": {}},
+        payload={"tool": name, "args": {}},
     )
     result = await specialist_agents._run_execution_agent(task, _COMMON)
 
     mock_llm.assert_not_awaited()
     assert result["tool_result"]["ok"] is False
     assert result["tool_result"]["error"]["type"] == "UnknownTool"
+
+
+@pytest.mark.asyncio
+async def test_perfviz_request_uses_specialist_with_run_context(monkeypatch):
+    payload = {"tool": "perfviz_show_test_run_dashboard", "test_run_id": "12345678",
+               "user_message": "Show the dashboard for this run"}
+    task = _make_execution_task(payload=payload)
+    dispatch = AsyncMock(return_value={"reply_text": "Run summary"})
+    monkeypatch.setattr(specialist_agents, "_run_mcp_specialist_agent", dispatch)
+    result = await specialist_agents._run_execution_agent(task, _COMMON)
+    dispatch.assert_awaited_once_with(task, _COMMON, "execution-agent")
+    assert result == {"reply_text": "Run summary"}
+    assert "test_run_id: 12345678" in specialist_agents._compose_specialist_prompt(task.payload)

@@ -87,13 +87,16 @@
 #     blazemeter_get_shared_folder_file_list
 #     blazemeter_upload_to_shared_folder
 #
-# `utils/mcp_client.py` (PBI 3.8.2) filters the gateway-mcp tool catalog
-# through this allowlist before exposing tools to the agent. Anything
-# outside these two namespaces is unreachable by design.
+# Native AG2 registration also admits the exact dashboard tool when the
+# Gateway advertises it. Older configs default to this grant. Set
+# allowed_tools: [] to opt out for this agent and restart the backend.
+# Composite execution clients retain their existing namespace limits.
 mcp_tools:
   allowed_namespaces:
     - blazemeter
     - jmeter
+  allowed_tools:
+    - perfviz_show_test_run_dashboard
 
 # =============================================================================
 # 3. Retries
