@@ -214,9 +214,15 @@ async def _call_gateway_tool(
             result = await c.call_tool(tool_name, dispatch_args)
     # The AG2 tool result is text. Keep the Prefab component tree out of model context.
     if tool_name == PERFVIZ_DASHBOARD_TOOL and not result.is_error:
-        return "\n".join(c.text for c in result.content if hasattr(c, "text")) or (
-            "PerfViz returned no text summary."
-        )
+        from services.helpers.dashboard_refs import record_dashboard
+
+        record_dashboard(dispatch_args.get("test_run_id"), getattr(result, "structured_content", None))
+        texts = []
+        for item in result.content:
+            text = getattr(item, "text", None)
+            if isinstance(text, str):
+                texts.append(text)
+        return "\n".join(texts) or "PerfViz returned no text summary."
     return _extract_and_normalize(result)
 
 

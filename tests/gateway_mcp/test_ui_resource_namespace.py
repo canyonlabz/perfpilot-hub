@@ -378,6 +378,7 @@ async def test_perfviz_dashboard_through_gateway(monkeypatch, tmp_path):
                         "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"}
                     )
                     assert "in progress" in busy.content[0].text
+                    assert "$prefab" in busy.structured_content
                     assert "Request Stats" in str(busy.structured_content)
                     assert "Timeline Report" not in str(busy.structured_content)
 
@@ -385,6 +386,7 @@ async def test_perfviz_dashboard_through_gateway(monkeypatch, tmp_path):
                     "perfviz_show_test_run_dashboard", {"test_run_id": "91234567"}
                 )
                 assert "Run 91234567 · 20 samples, 0 errors, mean 35.00 ms" in result.content[0].text
+                assert "$prefab" in result.structured_content
                 assert "TC02_S01_Search" in str(result.structured_content)
                 cache = folder.parent / "visualizations" / "performance"
                 assert (cache / "metadata.json").is_file()

@@ -269,20 +269,49 @@ async def test_fastmcp_client_schema_and_error_contract(patch_catalog):
 @pytest.mark.parametrize("failed", [False, True])
 async def test_perfviz_agent_uses_text_and_preserves_errors(monkeypatch, failed):
     from unittest.mock import AsyncMock, MagicMock
+    from services.helpers.dashboard_refs import collect_dashboard_refs
 
     name = "perfviz_show_test_run_dashboard"
     args = {"test_run_id": "12345678"}
     text = "test-results.csv not found" if failed else "Run 12345678 · 600 samples"
     result = SimpleNamespace(is_error=failed, content=[SimpleNamespace(text=text)],
-                             data={"$prefab": {"private": "not for model context"}})
+                             structured_content={"$prefab": {"private": "not for model context"}})
     client = MagicMock()
     client.return_value.__aenter__.return_value.call_tool = AsyncMock(return_value=result)
     monkeypatch.setattr("fastmcp.Client", client)
     monkeypatch.setattr("services.mcp_client.resolve_mcp_http_headers", AsyncMock(return_value={}))
     monkeypatch.setattr("services.mcp_client.prepare_mcp_call", AsyncMock(return_value=args))
-    response = await reg._make_code_tool_wrapper(name, "http://localhost/mcp")(**args)
+    with collect_dashboard_refs(enabled=True) as refs:
+        response = await reg._make_code_tool_wrapper(name, "http://localhost/mcp")(**args)
+    assert refs == ([] if failed else [{"kind": "performance", "test_run_id": "12345678"}])
     client.return_value.__aenter__.return_value.call_tool.assert_awaited_once_with(name, args)
     if failed:
         assert json.loads(response) == {"ok": False, "error": {"mcp_error": text}}
     else:
         assert response == text
+
+
+@pytest.mark.asyncio
+async def test_dashboard_refs_are_scoped_to_one_turn():
+    import asyncio
+    from services.helpers.dashboard_refs import collect_dashboard_refs, record_dashboard
+
+    async def call(run):
+        await asyncio.sleep(0)
+        record_dashboard(run, {"$prefab": "1"})
+
+    async def turn(run):
+        with collect_dashboard_refs(enabled=True) as refs:
+            await asyncio.gather(call(run), call(run))
+            record_dashboard("123", None)
+            record_dashboard("456", {"text": "summary"})
+            record_dashboard("../789", {"$prefab": "1"})
+            with collect_dashboard_refs(enabled=False) as disabled:
+                await call("777")
+            assert disabled == []
+            await call("999")
+        return refs
+
+    first, second = await asyncio.gather(turn("001"), turn("002"))
+    assert first == [{"kind": "performance", "test_run_id": key} for key in ("001", "999")]
+    assert second == [{"kind": "performance", "test_run_id": key} for key in ("002", "999")]
