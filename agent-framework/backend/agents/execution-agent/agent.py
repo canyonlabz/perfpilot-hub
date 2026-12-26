@@ -139,14 +139,10 @@ def _register_gateway_tools(agent: Any, config: dict) -> int:
     import asyncio
 
     from services.mcp_client import resolve_gateway_url
-    from services.mcp_tool_registry import PERFVIZ_DASHBOARD_TOOL, register_mcp_tools_on_agent
+    from services.mcp_tool_registry import execution_tool_grants, register_mcp_tools_on_agent
 
     gateway_url = resolve_gateway_url()
-    # Older operator configs predate the optional dashboard. An explicit [] opts out.
-    configured = (config.get("mcp_tools") or {}).get("allowed_tools", [PERFVIZ_DASHBOARD_TOOL])
-    allowed = []
-    if isinstance(configured, list) and PERFVIZ_DASHBOARD_TOOL in configured:
-        allowed.append(PERFVIZ_DASHBOARD_TOOL)
+    allowed = execution_tool_grants(config)
 
     async def register() -> int:
         return await register_mcp_tools_on_agent(

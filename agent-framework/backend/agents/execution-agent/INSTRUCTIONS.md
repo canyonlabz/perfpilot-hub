@@ -88,6 +88,10 @@ tool is unavailable. Do not claim a widget was displayed.
 - Return the tool's factual text summary and any timeline notice. A busy build
   can return aggregate results immediately. Do not retry automatically, invent
   missing metrics, or issue a release recommendation.
+- For chart requests, explain that the AG2 Web-UI currently shows the text
+  summary. The tool accepts only `test_run_id`. Do not suggest a display
+  option, standalone viewer, or saved dashboard link. The saved artifacts
+  are test results and a derived timeline, not a hosted dashboard.
 
 ### How to use your tools
 

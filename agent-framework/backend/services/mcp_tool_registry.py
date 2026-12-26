@@ -52,6 +52,21 @@ log = logging.getLogger(__name__)
 
 PERFVIZ_DASHBOARD_TOOL = "perfviz_show_test_run_dashboard"
 
+
+def execution_tool_grants(config: dict[str, Any]) -> list[str]:
+    """Exact grants for registration and discovery, subject to Gateway availability."""
+    block = config.get("mcp_tools")
+    # Older configs predate the dashboard. An explicit empty list opts out.
+    if block is None:
+        block = {}
+    if not isinstance(block, dict):
+        return []
+    tools = block.get("allowed_tools", [PERFVIZ_DASHBOARD_TOOL])
+    if isinstance(tools, list) and PERFVIZ_DASHBOARD_TOOL in tools:
+        return [PERFVIZ_DASHBOARD_TOOL]
+    return []
+
+
 API_BASED_NAMESPACES: frozenset[str] = frozenset({
     "blazemeter", "datadog", "confluence",
 })
