@@ -1,8 +1,9 @@
 # 🐙 perfpilot-mcp-github
 
-GitHub MCP server — interact with GitHub repositories, issues, pull requests,
-and workflows to support performance-testing workflows that need version-control
-context (e.g., linking a test run to a specific PR or commit).
+GitHub MCP server — a narrow Contents API bridge built with FastMCP 4.2.10.
+It publishes a locally generated JMX or supporting file to a caller-selected
+`owner/repo/branch/path`. It does not clone repos, open pull requests, or
+read commit history.
 
 > 🧩 Part of the **[PerfPilot Hub Docker suite](../README.md)**. See the top-level
 > README for the full topology, port map, and full-stack deployment.
@@ -24,19 +25,19 @@ context (e.g., linking a test run to a specific PR or commit).
 
 ## 🎯 Capabilities
 
-The GitHub MCP exposes a set of tools that let an AI agent (or any MCP
-client such as Cursor or Claude Desktop) query and update GitHub resources
-in the context of a performance-testing workflow. Core capabilities include:
+The GitHub MCP is the version-control step in the A2A and Web UI new-JMX
+pipeline. When mounted through the gateway, tool names use the `github_`
+prefix.
 
-- 📂 **Repository queries** — resolve repository metadata, default branch, and recent activity
-- 🔍 **Commit lookups** — fetch commit metadata, diffs, and author details for correlating test runs to code changes
-- 🎯 **Issue tracking** — read, create, and update issues (e.g., "open a bug for a discovered regression")
-- 🔄 **Pull request context** — read PR titles, descriptions, review status, and file lists
-- 📋 **Workflow / Actions integration** — inspect workflow runs and job status
-- 🏷️ **Tag and release lookups** — resolve version tags and release notes for a specific test target
+| Tool | Gateway name | Purpose |
+|---|---|---|
+| `push_jmx` | `github_push_jmx` | Upload a local file to `owner/repo/branch/path`. Defaults path to `performance/<basename>`. |
+| `ensure_branch` | `github_ensure_branch` | Create a branch off a base branch. Idempotent. |
+| `get_repo_default_branch` | `github_get_repo_default_branch` | Look up the repository default branch. |
 
-For the complete tool inventory, see the
-[`github-mcp` source folder](../../mcp-perf-suite/github-mcp/).
+A push requires an explicit feature branch from the caller. Do not target
+`main` or `master`. For token resolution and the full tool contract, see the
+[`github-mcp` README](../../mcp-perf-suite/github-mcp/README.md).
 
 ---
 
@@ -85,10 +86,9 @@ docker compose down
 A **GitHub Personal Access Token (PAT)** is required. Create one at
 [github.com/settings/tokens](https://github.com/settings/tokens).
 
-- **Fine-grained PAT** (recommended) — scope to specific repositories and
-  minimum required permissions (typically `Contents: Read`, `Issues: Read/Write`,
-  `Pull requests: Read`).
-- **Classic PAT** — use the `repo` scope for full repository access. Prefer
+- **Fine-grained PAT** (recommended) — scope to specific repositories with
+  `Contents: Read and write`. Metadata read access is selected automatically.
+- **Classic PAT** — the `repo` scope covers the same Contents surface. Prefer
   fine-grained PATs unless your target repositories require classic scopes.
 
 | Variable | Purpose |
@@ -121,11 +121,10 @@ the Dockerfile and are not intended to be overridden at runtime.
 
 | Host path | Container path | Purpose |
 |---|---|---|
-| `../../mcp-perf-suite/artifacts` | `/app/artifacts` | Optional output destination for exported issues, PR summaries, or workflow logs |
+| `../../mcp-perf-suite/artifacts` | `/app/artifacts` | Shared artifacts tree. `push_jmx` reads the local file from this tree or another path visible to the container. |
 
-The `artifacts/` folder is shared across every PerfPilot MCP, so GitHub-related
-exports end up in the same tree that PerfAnalysis and PerfReport read from
-downstream.
+The GitHub MCP does not write issue, pull-request, or workflow exports into
+`artifacts/`.
 
 ---
 
@@ -136,7 +135,7 @@ build time (no runtime bind mounts):
 
 | Source (in repo) | Destination (in image) | Purpose |
 |---|---|---|
-| `docker/github-mcp/config/config.yaml` | `/app/github-mcp/config.yaml` | API pagination limits, retry policy, default owner/repo hints |
+| `docker/github-mcp/config/config.yaml` | `/app/github-mcp/config.yaml` | API base URL, TLS verification, HTTP timeout, and default commit message |
 
 ---
 
@@ -179,7 +178,7 @@ for the full three-layer story.
 |---|---|---|
 | Tools return `401 Unauthorized` | Missing, expired, or revoked PAT | Regenerate a PAT at [github.com/settings/tokens](https://github.com/settings/tokens) and update `.env` |
 | Tools return `403 Forbidden` | PAT lacks the required scopes for the requested operation | For fine-grained PATs, add the necessary repository permissions; for classic PATs, use the `repo` scope |
-| Tools return `404 Not Found` on a repository or issue | Repository is private and PAT does not have access, or wrong owner/repo path | Verify PAT scope covers the target repository and the owner/name in the request are correct |
+| Tools return `404 Not Found` on a repository or path | Repository is private and PAT does not have access, or the owner/repo/path is wrong | Verify PAT scope covers the target repository and the owner, repo, and path in the request are correct |
 | Rate-limit errors (`403` with `x-ratelimit-remaining: 0`) | GitHub API rate limits hit | Wait for the reset window (headers include reset time); consider using an authenticated PAT (5000 req/hr) if using unauthenticated calls |
 | Build fails with `SSL certificate problem` | Corporate proxy without CA installed | Follow the [Corporate proxy section](#-corporate-proxy--https-interception) above |
 | Endpoint returns `404` | Wrong URL path | The endpoint is `/perfpilot-mcp-github/mcp`, **not** just `/mcp` |

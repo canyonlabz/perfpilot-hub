@@ -25,6 +25,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [📁 17. MCP server layout](#17-mcp-server-layout)
 - [18. BlazeMeter run summary errors](#18-blazemeter-run-summary-errors)
 - [📚 19. Framework documentation refresh](#19-framework-documentation-refresh)
+- [📚 20. Remaining documentation refresh](#20-remaining-documentation-refresh)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -497,6 +498,28 @@ unchanged.
 
 Installed package versions and MCP `uv.lock` files were not re-measured or
 updated in this documentation pass.
+
+---
+
+<a id="20-remaining-documentation-refresh"></a>
+
+## 📚 20. Remaining documentation refresh
+
+**Branch:** `docs/update-framework-docs/`
+
+Follow-up documentation updates after the first framework refresh:
+
+- Corrected the Docker GitHub MCP README to the actual Contents API tools
+  and PAT scopes.
+- Added `MCP_URL_PERFVIZ` and `PERFVIZ_ENABLED` to the Docker gateway
+  environment table.
+- Documented PerfViz `visualizations/` output in the artifacts README and
+  clarified that artifacts are local files while PerfMemory and agent state
+  use PostgreSQL.
+- Updated the historical Docker gateway troubleshooting note so its current
+  topology matches 15 containers by default.
+- Added GitHub and PerfViz to the root overview, pinned versions to the
+  agent-framework READMEs, and named FastMCP 4.2.10 in the PerfViz READMEs.
 
 ---
 

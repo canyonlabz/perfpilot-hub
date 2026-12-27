@@ -12,10 +12,10 @@
 >
 > | Old (this document) | New (current repo) |
 > |---|---|
-> | Single `Dockerfile.gateway` → monolithic `perfpilot-hub-full:latest` | Per-MCP images: `perfpilot-mcp-<name>` (9 MCPs) + `perfpilot-mcp-gateway` aggregator |
+> | Single `Dockerfile.gateway` → monolithic `perfpilot-hub-full:latest` | Per-MCP images, including optional PerfViz, plus the `perfpilot-mcp-gateway` aggregator |
 > | Port `8000`, endpoint `/mcp` | Gateway on `8125` at `/perfpilot-mcp-gateway/mcp`; each MCP on its own `81xx` port |
 > | `.env.gateway` operator file | `docker/.env` (union of all secrets, copied from `docker/.env.example`) |
-> | `docker-compose-full-{mac,windows}.yaml` builds one image | Same file names, but each now orchestrates 14 containers |
+> | `docker-compose-full-{mac,windows}.yaml` builds one image | Same file names, but each now orchestrates 15 containers by default (14 with PerfViz disabled) |
 > | Java + Python + Node all in one image | Each stack lives in its own dedicated per-MCP image |
 >
 > **What still applies conceptually:**

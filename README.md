@@ -19,6 +19,8 @@
 * 🔥 **BlazeMeter test execution and result collection**.
 * 📊 **Datadog metrics, logs, and APM correlation**.
 * 🧠 **PerfMemory**, a persistent AI memory layer (PostgreSQL + pgvector + Apache AGE) for debugging and lessons learned.
+* 🐙 **GitHub JMX publishing** for the new-script pipeline.
+* 📊 **PerfViz saved-run dashboards**, mounted through the gateway by default.
 * 📄 **Performance analysis and reporting**, with publishing to Confluence and SharePoint and notifications via MS Teams.
 * 🖥️ **A browser-based CopilotKit / React UI** (FlightDeck) for human-in-the-loop workflows.
 * 🐳 **Docker + .NET Aspire** one-command local orchestration — with cloud build/deploy pipelines (e.g., Azure) planned.

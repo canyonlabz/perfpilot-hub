@@ -2,7 +2,7 @@
 
 ## Why Artifacts Matter
 
-The MCP Performance Suite is a **local-first** tool suite. There is no central database, no cloud storage backend, and no remote API for state management. All test data -- scripts, results, logs, analysis outputs, reports, and charts -- lives on your local filesystem in a single directory tree called the **artifacts folder**.
+The MCP Performance Suite stores test data as **local files**. Scripts, results, logs, analysis outputs, reports, charts, and PerfViz dashboard files live in a single directory tree called the **artifacts folder**. PerfMemory and the agent framework also use PostgreSQL for memory and conversation state; those databases are separate from the artifacts tree.
 
 The artifacts folder is the shared contract between every MCP server in the suite. When one tool writes a file (e.g., JMeter MCP generates a JTL), another tool knows exactly where to find it (e.g., PerfAnalysis MCP reads the JTL for analysis). This works because every MCP server follows the same folder structure and naming conventions documented here.
 
@@ -12,20 +12,21 @@ If you delete the artifacts folder, you lose all test history. If you back it up
 
 ## Local-First Architecture
 
-### No Database
+### Artifact files
 
-The suite intentionally avoids databases. Test state is represented as files on disk:
+Test-run artifacts are represented as files on disk:
 
 - **JTL CSV files** hold raw sample-level performance data
 - **JSON files** hold analysis results, correlation specs, and session manifests
 - **Markdown and PNG files** hold reports and charts
+- **CSV and JSON files** under `visualizations/` hold PerfViz derived dashboard data
 - **JMX files** hold JMeter test scripts (with numbered backups for revision history)
 - **YAML files** hold configuration (not stored in artifacts -- these live alongside each MCP server)
 
 This means:
 
-- **Nothing to install** beyond the MCP servers themselves and their Python dependencies
-- **Nothing to migrate** when upgrading -- the file format is the API
+- **Nothing extra to install** for artifact files beyond the MCP servers themselves and their Python dependencies
+- **Nothing to migrate** in the artifacts tree when upgrading -- the file format is the API
 - **Easy to share** -- zip an artifacts folder and hand it to a colleague
 - **Easy to version control** -- commit an artifacts folder to Git for audit trails (though large JTLs are best kept in `.gitignore`)
 
@@ -212,9 +213,9 @@ The JMeter HITL (Human-in-the-Loop) tools -- `analyze_jmeter_script`, `add_jmete
 - **Backups**: Before every mutation, a numbered copy is saved to `backups/`. This is the revision history -- no database needed, just files.
 - **Modified JMX**: The edited script is saved in-place (same filename, same location)
 
-### The artifacts folder as state
+### The artifacts folder as HITL state
 
-Since there is no database, the artifacts folder **is** the state. When the AI agent runs `analyze_jmeter_script`, it reads the current JMX from the artifacts folder. When it runs `add_jmeter_component`, it reads the latest version, creates a backup, applies the change, and writes the new version back. The numbered backup files in `backups/` serve as the commit log.
+For JMeter HITL edits, the artifacts folder **is** the script state. When the AI agent runs `analyze_jmeter_script`, it reads the current JMX from the artifacts folder. When it runs `add_jmeter_component`, it reads the latest version, creates a backup, applies the change, and writes the new version back. The numbered backup files in `backups/` serve as the commit log.
 
 This means:
 
@@ -288,4 +289,4 @@ The local-first architecture works well for individual engineers and small teams
 
 ---
 
-*Last Updated: March 1, 2026*
+*Last Updated: December 27, 2026*

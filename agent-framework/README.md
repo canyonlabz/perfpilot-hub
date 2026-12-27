@@ -10,8 +10,9 @@
 
 ---
 
-PerfPilot Agents is the **AG2-based AI agent layer** of the MCP Perf
-Suite. It pairs with [**PerfPilot Hub**](../mcp-perf-suite/gateway-mcp/) (the unified
+PerfPilot Agents is the **AG2 1.3.2 AI agent layer** of the MCP Perf
+Suite. The Web UI uses AG-UI 1.0 and CopilotKit 1.88.0. Tool calls go
+through PerfPilot Hub on FastMCP 4.2.10. It pairs with [**PerfPilot Hub**](../mcp-perf-suite/gateway-mcp/) (the unified
 MCP gateway that exposes every performance-testing tool through a single
 endpoint) to deliver the first open-source attempt at a fully-agentic,
 end-to-end Performance Testing Lifecycle (PTLC) automation system —
