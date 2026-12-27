@@ -1,6 +1,6 @@
 # 📊 PerfViz MCP
 
-PerfViz displays saved performance results from PerfPilot's shared artifacts directory. The standalone FastMCP server supports stdio and HTTP. It serves one interactive dashboard with a text summary for clients without MCP Apps support.
+PerfViz displays saved performance results from PerfPilot's shared artifacts directory. The standalone FastMCP 4.2.10 server supports stdio and HTTP. It serves one interactive dashboard with a text summary for clients without MCP Apps support.
 
 ## 💬 PerfPilot Web-UI
 

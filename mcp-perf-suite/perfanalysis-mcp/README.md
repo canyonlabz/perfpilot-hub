@@ -1,6 +1,6 @@
 # Performance Analysis MCP Server 🎉
 
-The Performance Analysis MCP Server is a Python-based MCP server built with **FastMCP 3.4.x** that provides comprehensive analysis of load testing results correlated with infrastructure metrics. It identifies performance bottlenecks, validates SLA compliance, and generates actionable insights for optimization.
+The Performance Analysis MCP Server is a Python-based MCP server built with **FastMCP 4.2.10** that provides comprehensive analysis of load testing results correlated with infrastructure metrics. It identifies performance bottlenecks, validates SLA compliance, and generates actionable insights for optimization.
 
 ***
 
@@ -376,4 +376,4 @@ Feel free to open issues or submit pull requests to enhance the analysis capabil
 
 ***
 
-Created with ❤️ using FastMCP 3.4.x, Pandas, and SciPy
+Created with ❤️ using FastMCP 4.2.10, Pandas, and SciPy

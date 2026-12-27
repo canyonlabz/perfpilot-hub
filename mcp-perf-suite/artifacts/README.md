@@ -13,6 +13,7 @@ This directory holds test run artifacts from:
 - 🧷 **Confluence MCP** — Report metadata after publishing to Confluence
 - 💬 **MS Teams MCP** — Notification logs for pre-test, post-test, and results notifications
 - 📂 **SharePoint MCP** — Upload logs after archiving to SharePoint
+- 📊 **PerfViz MCP** — Derived dashboard files under `visualizations/`
 
 Each test run is stored in its own subfolder for modularity and traceability.
 
@@ -60,8 +61,12 @@ artifacts/
 │   │   └── *.png                                 # Other chart types
 │   ├── confluence/
 │   │   └── report_metadata.json                  # Confluence page ID and URL
-│   └── notifications/
-│       └── notification_log.json                 # MS Teams notification history
+│   ├── notifications/
+│   │   └── notification_log.json                 # MS Teams notification history
+│   └── visualizations/
+│       └── performance/
+│           ├── timeline.csv                      # PerfViz derived timeline
+│           └── metadata.json                     # PerfViz cache metadata
 └── comparisons/
     └── <comparison_id>/
         ├── comparison_report_*.md                # Multi-run comparison report

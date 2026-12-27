@@ -2,7 +2,7 @@
 
 ## Why Artifacts Matter
 
-The MCP Performance Suite is a **local-first** tool suite. There is no central database, no cloud storage backend, and no remote API for state management. All test data -- scripts, results, logs, analysis outputs, reports, and charts -- lives on your local filesystem in a single directory tree called the **artifacts folder**.
+The MCP Performance Suite stores test data as **local files**. Scripts, results, logs, analysis outputs, reports, charts, and PerfViz dashboard files live in a single directory tree called the **artifacts folder**. PerfMemory and the agent framework also use PostgreSQL for memory and conversation state; those databases are separate from the artifacts tree.
 
 The artifacts folder is the shared contract between every MCP server in the suite. When one tool writes a file (e.g., JMeter MCP generates a JTL), another tool knows exactly where to find it (e.g., PerfAnalysis MCP reads the JTL for analysis). This works because every MCP server follows the same folder structure and naming conventions documented here.
 
@@ -12,26 +12,27 @@ If you delete the artifacts folder, you lose all test history. If you back it up
 
 ## Local-First Architecture
 
-### No Database
+### Artifact files
 
-The suite intentionally avoids databases. Test state is represented as files on disk:
+Test-run artifacts are represented as files on disk:
 
 - **JTL CSV files** hold raw sample-level performance data
 - **JSON files** hold analysis results, correlation specs, and session manifests
 - **Markdown and PNG files** hold reports and charts
+- **CSV and JSON files** under `visualizations/` hold PerfViz derived dashboard data
 - **JMX files** hold JMeter test scripts (with numbered backups for revision history)
 - **YAML files** hold configuration (not stored in artifacts -- these live alongside each MCP server)
 
 This means:
 
-- **Nothing to install** beyond the MCP servers themselves and their Python dependencies
-- **Nothing to migrate** when upgrading -- the file format is the API
+- **Nothing extra to install** for artifact files beyond the MCP servers themselves and their Python dependencies
+- **Nothing to migrate** in the artifacts tree when upgrading -- the file format is the API
 - **Easy to share** -- zip an artifacts folder and hand it to a colleague
 - **Easy to version control** -- commit an artifacts folder to Git for audit trails (though large JTLs are best kept in `.gitignore`)
 
 ### Local Execution
 
-All MCP servers run on your local machine. JMeter runs headless locally. Playwright automates your local browser. The Streamlit UI reads from local files. The only external calls are to third-party APIs when you explicitly use them (BlazeMeter API, Datadog API, Confluence API).
+All MCP servers run on your local machine. JMeter runs headless locally. Playwright automates your local browser. The CopilotKit Web UI and PerfViz read saved results from local files. The only external calls are to third-party APIs when you explicitly use them (BlazeMeter API, Datadog API, Confluence API).
 
 This makes the suite well-suited for:
 
@@ -97,7 +98,7 @@ The MCP servers that use `artifacts_path`:
 | **perfanalysis-mcp** | `blazemeter/`, `jmeter/`, `datadog/` | `analysis/` subfolder |
 | **perfreport-mcp** | `analysis/` | `reports/`, `charts/` subfolders |
 | **confluence-mcp** | `reports/` | - (publishes to Confluence) |
-| **streamlit-ui** | All subfolders | - (read-only display) |
+| **perfviz-mcp** | `blazemeter/` | `visualizations/` derived dashboard files |
 
 ---
 
@@ -157,10 +158,15 @@ artifacts/<test_run_id>/
 │   ├── performance_report_<id>.md       # Markdown performance report
 │   └── report_metadata_<id>.json        # Report metadata (template, revision)
 │
-└── charts/                              # PerfReport MCP chart images
-    ├── CPU_UTILIZATION_MULTILINE.png
-    ├── MEMORY_UTILIZATION_MULTILINE.png
-    └── RESP_TIME_P90_VUSERS_DUALAXIS.png
+├── charts/                              # PerfReport MCP chart images
+│   ├── CPU_UTILIZATION_MULTILINE.png
+│   ├── MEMORY_UTILIZATION_MULTILINE.png
+│   └── RESP_TIME_P90_VUSERS_DUALAXIS.png
+│
+└── visualizations/                      # PerfViz derived dashboard files
+    └── performance/
+        ├── timeline.csv
+        └── metadata.json
 ```
 
 ---
@@ -176,7 +182,7 @@ These folders are intentionally separate. They represent different sources of tr
 
 ### Consumer-Side Fallback
 
-Since downstream tools (PerfAnalysis, Streamlit UI) need to read test results regardless of their source, they implement a fallback pattern:
+Since downstream tools (PerfAnalysis) need to read test results regardless of their source, they implement a fallback pattern:
 
 1. Check `blazemeter/test-results.csv` first
 2. If not found, check `jmeter/test-results.csv`
@@ -185,7 +191,6 @@ This fallback is implemented in:
 
 | Consumer | File |
 |----------|------|
-| Streamlit UI | `streamlit-ui/src/services/artifact_loader.py` |
 | PerfAnalysis - performance analyzer | `perfanalysis-mcp/services/performance_analyzer.py` |
 | PerfAnalysis - statistical analyzer | `perfanalysis-mcp/utils/statistical_analyzer.py` |
 | PerfAnalysis - bottleneck analyzer | `perfanalysis-mcp/services/bottleneck_analyzer.py` |
@@ -208,9 +213,9 @@ The JMeter HITL (Human-in-the-Loop) tools -- `analyze_jmeter_script`, `add_jmete
 - **Backups**: Before every mutation, a numbered copy is saved to `backups/`. This is the revision history -- no database needed, just files.
 - **Modified JMX**: The edited script is saved in-place (same filename, same location)
 
-### The artifacts folder as state
+### The artifacts folder as HITL state
 
-Since there is no database, the artifacts folder **is** the state. When the AI agent runs `analyze_jmeter_script`, it reads the current JMX from the artifacts folder. When it runs `add_jmeter_component`, it reads the latest version, creates a backup, applies the change, and writes the new version back. The numbered backup files in `backups/` serve as the commit log.
+For JMeter HITL edits, the artifacts folder **is** the script state. When the AI agent runs `analyze_jmeter_script`, it reads the current JMX from the artifacts folder. When it runs `add_jmeter_component`, it reads the latest version, creates a backup, applies the change, and writes the new version back. The numbered backup files in `backups/` serve as the commit log.
 
 This means:
 
@@ -230,9 +235,9 @@ See the [JMeter HITL User Guide](jmeter_hitl_user_guide.md) for the full workflo
 
 | File | Producer | Purpose | Consumed By |
 |------|----------|---------|-------------|
-| `test-results.csv` | BlazeMeter MCP or JMeter MCP | Raw JTL sample data (timestamps, response times, errors) | PerfAnalysis, Bottleneck Analyzer, Streamlit UI |
-| `aggregate_performance_report.csv` | BlazeMeter MCP or JMeter MCP | Per-label aggregate stats (avg, P90, P95, error %) | PerfAnalysis, Streamlit UI |
-| `performance_analysis.json` | PerfAnalysis MCP | Full analysis results with SLA compliance | PerfReport, Streamlit KPI Dashboard |
+| `test-results.csv` | BlazeMeter MCP or JMeter MCP | Raw JTL sample data (timestamps, response times, errors) | PerfAnalysis, Bottleneck Analyzer, PerfViz |
+| `aggregate_performance_report.csv` | BlazeMeter MCP or JMeter MCP | Per-label aggregate stats (avg, P90, P95, error %) | PerfAnalysis, PerfViz |
+| `performance_analysis.json` | PerfAnalysis MCP | Full analysis results with SLA compliance | PerfReport |
 | `bottleneck_analysis.json` | PerfAnalysis MCP | Bottleneck detection findings | PerfReport |
 | `correlation_analysis.json` | PerfAnalysis MCP | Cross-correlation of perf + infra metrics | PerfReport |
 | `results_tree.csv` | JMeter listener (built-in) | Detailed per-sample data from View Results Tree | Manual inspection |
@@ -269,7 +274,7 @@ This mirrors the backup convention used by Apache JMeter itself. The backup coun
 
 5. **Deleting a `test_run_id` folder** removes all data for that run -- scripts, results, analysis, reports, and charts. There is no undo (unless you have a backup).
 
-6. **The Streamlit UI discovers test runs** by scanning subfolders under `artifacts/`. Each subfolder name becomes a selectable `test_run_id` in the KPI Dashboard dropdown.
+6. **PerfViz dashboards** read a saved run from `artifacts/<test_run_id>/blazemeter/` and may write derived files under `visualizations/performance/`. The CopilotKit Web UI is the current browser surface for chatting with the agents and viewing those dashboards.
 
 ---
 
@@ -284,4 +289,4 @@ The local-first architecture works well for individual engineers and small teams
 
 ---
 
-*Last Updated: March 1, 2026*
+*Last Updated: December 27, 2026*

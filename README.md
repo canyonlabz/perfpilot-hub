@@ -19,6 +19,8 @@
 * 🔥 **BlazeMeter test execution and result collection**.
 * 📊 **Datadog metrics, logs, and APM correlation**.
 * 🧠 **PerfMemory**, a persistent AI memory layer (PostgreSQL + pgvector + Apache AGE) for debugging and lessons learned.
+* 🐙 **GitHub JMX publishing** for the new-script pipeline.
+* 📊 **PerfViz saved-run dashboards**, mounted through the gateway by default.
 * 📄 **Performance analysis and reporting**, with publishing to Confluence and SharePoint and notifications via MS Teams.
 * 🖥️ **A browser-based CopilotKit / React UI** (FlightDeck) for human-in-the-loop workflows.
 * 🐳 **Docker + .NET Aspire** one-command local orchestration — with cloud build/deploy pipelines (e.g., Azure) planned.
@@ -95,8 +97,7 @@ perfpilot-hub/
 │   ├── perfmemory-mcp/    # AI memory backed by PostgreSQL, pgvector, and Apache AGE
 │   ├── perfreport-mcp/    # Report generation tools
 │   ├── sharepoint-mcp/    # SharePoint artifact storage (optional, local only)
-│   ├── artifacts/         # Test artifacts, reports, JTLs, logs, and generated files
-│   └── streamlit-ui/      # Web UI for viewing performance test results
+│   └── artifacts/         # Test artifacts, reports, JTLs, logs, and generated files
 ├── docker/                # Per-MCP Dockerfiles, compose files, and deployment (see docker/README.md)
 ├── tests/                 # Unit tests and regression coverage (CI in progress)
 └── docs/                  # Public documentation
@@ -110,7 +111,7 @@ perfpilot-hub/
 
 **PerfPilot Gateway** is the central MCP gateway. Instead of connecting an AI agent to many separate MCP servers, PerfPilot Hub exposes the performance testing toolchain through one MCP endpoint.
 
-It routes requests to eight gateway-mounted MCP servers: JMeter, BlazeMeter, Datadog, PerfAnalysis, PerfReport, Confluence, PerfMemory, and GitHub. Playwright MCP runs as a direct endpoint (not gateway-mounted). MS Teams and SharePoint run as local stdio servers and are not part of the gateway.
+It routes requests to nine gateway-mounted MCP servers: JMeter, BlazeMeter, Datadog, PerfAnalysis, PerfReport, Confluence, PerfMemory, GitHub, and PerfViz. PerfViz is enabled by default and can be skipped with `PERFVIZ_ENABLED=false`. Playwright MCP runs as a direct endpoint (not gateway-mounted). MS Teams and SharePoint run as local stdio servers and are not part of the gateway.
 
 ### 🤖 Pilot and Copilots
 
@@ -190,13 +191,15 @@ The implementation lives inside `agent-framework/backend/`.
                                 ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │                    Gateway MCP (port 8125)                       │
-│         8 mounted servers via FastMCP create_proxy()             │
+│         9 mounted servers via FastMCP create_proxy()             │
 ├──────────┬──────────┬──────────┬──────────┬──────────────────────┤
 │ JMeter   │BlazeMeter│ Datadog  │PerfAnalys│ PerfReport           │
 │ MCP      │ MCP      │ MCP      │ MCP      │ MCP                  │
 ├──────────┴──────────┼──────────┴──────────┴──────────────────────┤
 │ Confluence MCP      │ PerfMemory MCP      │ GitHub MCP           │
-└─────────────────────┴─────────────────────┴──────────────────────┘
+├─────────────────────┴─────────────────────┴──────────────────────┤
+│ PerfViz MCP (optional, enabled by default)                       │
+└──────────────────────────────────────────────────────────────────┘
 
   Direct (not gateway-mounted):
   ┌─────────────────────┐  ┌──────────────┐  ┌──────────────┐
@@ -227,38 +230,39 @@ A future end-to-end PerfPilot workflow may look like this:
 
 ## 🧰 Technology Stack
 
-| Layer                        | Technology                       |
-| ---------------------------- | -------------------------------- |
-| Agent framework              | AG2                              |
-| Agent-to-agent communication | A2A                              |
-| Tool protocol                | MCP                              |
-| MCP suite and gateway        | FastMCP 4.2.10                   |
-| Backend APIs                 | Python / FastAPI                 |
-| Browser UI                   | Next.js, React, CopilotKit       |
-| Database                     | PostgreSQL                       |
-| Vector memory                | pgvector                         |
-| Knowledge graph memory       | Apache AGE                       |
-| Load testing                 | JMeter, BlazeMeter               |
-| Observability                | Datadog                          |
-| Reporting / collaboration    | Confluence, SharePoint, MS Teams |
-| Local orchestration          | .NET Aspire                      |
+| Layer                        | Technology                        |
+| ---------------------------- | --------------------------------- |
+| Agent framework              | AG2 1.3.2                         |
+| Agent-to-agent communication | A2A                               |
+| Agent-user protocol          | AG-UI 1.0.0                       |
+| Tool protocol                | MCP                               |
+| MCP suite and gateway        | FastMCP 4.2.10                    |
+| Backend APIs                 | Python / FastAPI                  |
+| Browser UI                   | Next.js, React, CopilotKit 1.88.0 |
+| Database                     | PostgreSQL                        |
+| Vector memory                | pgvector                          |
+| Knowledge graph memory       | Apache AGE                        |
+| Load testing                 | JMeter, BlazeMeter                |
+| Observability                | Datadog                           |
+| Reporting / collaboration    | Confluence, SharePoint, MS Teams  |
+| Local orchestration          | .NET Aspire                       |
 
 ---
 
 ## 📦 Project Status
 
-| Area                 | Status              |
-| -------------------- | ------------------- |
+| Area                 | Status               |
+| -------------------- | -------------------- |
 | MCP Perf Suite       | ✅ Working          |
 | Gateway MCP          | ✅ Working          |
 | FastMCP v4 migration | ✅ Completed        |
 | Agent Framework      | ✅ Working          |
 | A2A Server           | ✅ Working          |
 | AG-UI Backend        | ✅ Working          |
-| CopilotKit Web UI    | Active development  |
+| CopilotKit Web UI    | ✅ Working          |
 | Aspire orchestration | ✅ Working          |
 | Docker images        | ✅ Working          |
-| Public documentation | In progress         |
+| Public documentation | ✅ Completed        |
 
 ---
 

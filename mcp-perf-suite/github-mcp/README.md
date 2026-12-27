@@ -1,7 +1,7 @@
 # 📦 GitHub MCP Server
 
 Minimal GitHub Contents API bridge for the PerfPilot performance
-testing pipeline. Its job is narrow: publish a locally-generated JMX
+testing pipeline, built with **FastMCP 4.2.10**. Its job is narrow: publish a locally-generated JMX
 (or supporting file) to a `owner/repo/branch/path` chosen by the
 caller, creating the branch if needed. This is the version-control
 step in the A2A + Web UI JMX pipeline; it does not clone repos, open
@@ -21,7 +21,8 @@ PRs, or read history.
 
 ## Prerequisites
 
-- Python 3.10+
+- Python 3.12+
+- FastMCP 4.2.10
 - A GitHub Personal Access Token (fine-grained or classic) with
   Contents: Read and write on the target repos, or the classic `repo`
   scope. See [.env.example](./.env.example) for details.

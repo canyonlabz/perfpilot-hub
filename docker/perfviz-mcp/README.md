@@ -1,6 +1,6 @@
 # 🐳 PerfViz container
 
-Use [Aspire](../../aspire/README.md#-perfviz) for normal development. The Compose configurations below support existing deployments and isolated diagnostics. Run only one deployment on port 8119 at a time.
+PerfViz is a FastMCP 4.2.10 server with the Apps extra. Use [Aspire](../../aspire/README.md#-perfviz) for normal development. The Compose configurations below support existing deployments and isolated diagnostics. Run only one deployment on port 8119 at a time.
 
 ## 🔌 Compose compatibility
 

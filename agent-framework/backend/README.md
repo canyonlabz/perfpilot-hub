@@ -29,7 +29,8 @@ backend/
 ├── agents/                    # AI agents — one folder per agent
 │   ├── orchestrator/          # Coordinates the full workflow
 │   ├── script-agent/          # Generates performance test scripts
-│   ├── execution-agent/       # Runs tests via BlazeMeter
+│   ├── script-repair-agent/   # Repairs a JMX after a failed smoke test
+│   ├── execution-agent/       # Runs tests via BlazeMeter and can show saved-run dashboards
 │   ├── monitoring-agent/      # Pulls metrics from Datadog during tests
 │   ├── analysis-agent/        # Correlates results and identifies bottlenecks
 │   ├── reporting-agent/       # Drafts performance reports
@@ -139,7 +140,8 @@ Each specialist focuses on one phase of the performance testing lifecycle:
 | Agent | What it does |
 |-------|--------------|
 | 📝 **Script Agent** | Generates or adapts JMeter performance test scripts. Can record browser sessions via Playwright, convert HAR files, process Swagger/OpenAPI specs, or modify existing scripts. |
-| 🚀 **Execution Agent** | Launches performance tests through BlazeMeter, monitors progress, and collects test artifacts (results, logs, JTL files) when the run completes. |
+| 🚀 **Execution Agent** | Launches performance tests through BlazeMeter, monitors progress, collects test artifacts when the run completes, and can show a saved-run PerfViz dashboard. |
+| 🔧 **Script Repair Agent** | Fixes a JMX after a failed smoke test. The Script Agent calls it; the Orchestrator does not. |
 | 📊 **Monitoring Agent** | Pulls infrastructure and application metrics from Datadog during and after a test — host metrics, Kubernetes metrics, APM traces, and logs. |
 | 🔍 **Analysis Agent** | Correlates load test results with monitoring data to identify bottlenecks, validate SLA thresholds, and surface root causes. |
 | 📄 **Reporting Agent** | Drafts performance test reports, generates charts, and publishes to Confluence. Supports multi-round revision — if the human sends the report back with feedback, the agent revises and resubmits. |
@@ -215,9 +217,10 @@ All state lives in the `perfagent_state` PostgreSQL database, not in browser mem
 
 | Area | Technology |
 |------|------------|
-| Agent framework | AG2 |
+| Agent framework | AG2 1.3.2 |
+| Agent-user protocol | AG-UI 1.0.0 |
 | Agent-to-agent protocol | A2A |
-| Tool protocol | MCP (via PerfPilot Hub) |
+| Tool protocol | MCP via PerfPilot Hub (FastMCP 4.2.10) |
 | Backend servers | Python, FastAPI, Uvicorn |
 | Database | PostgreSQL (with pgvector and Apache AGE) |
 | LLM providers | OpenAI, Azure OpenAI, Ollama (pluggable) |

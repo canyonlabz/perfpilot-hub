@@ -54,6 +54,8 @@ A one-step "start this test id" stays in the orchestrator instructions. The orch
 
 The skill returns one review: verdict, key numbers, log findings, collection gaps, links, and a hand-off to analysis. It does not judge SLAs.
 
+When the user asks to show a saved run, the Execution Agent uses `perfviz_show_test_run_dashboard` if that tool is in its catalog. That dashboard path lives in the agent instructions, not in a separate skill.
+
 ---
 
 ## 📈 Monitoring agent

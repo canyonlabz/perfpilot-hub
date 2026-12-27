@@ -136,6 +136,8 @@ mode).
 | `MCP_URL_CONFLUENCE` | *(from baked config)* | URL of the Confluence MCP. Empty = skip mounting. |
 | `MCP_URL_PERFMEMORY` | *(from baked config)* | URL of the PerfMemory MCP. Empty = skip mounting. |
 | `MCP_URL_GITHUB` | *(from baked config)* | URL of the GitHub MCP. Empty = skip mounting. |
+| `MCP_URL_PERFVIZ` | *(from baked config / full stack)* | URL of the optional PerfViz MCP. Empty = skip mounting. |
+| `PERFVIZ_ENABLED` | `true` | Set to lowercase `false` to skip the PerfViz mount even when a URL is configured. |
 | `MCP_URL_PLAYWRIGHT` | *(from compose)* | Playwright MCP URL. Set on the gateway container for discoverability, but **not consumed by the gateway proxy** — Playwright is called directly by agents (see §🎯 Capabilities). |
 
 In the full-stack compose, `config.yaml` provides defaults that resolve to
@@ -231,4 +233,4 @@ Report bugs, request features, or contribute at the
 - 📖 [`docker/README.md`](../README.md) — full PerfPilot Hub Docker guide (topology, ports, routing, corporate CA)
 - 📂 [`mcp-perf-suite/gateway-mcp/`](../../mcp-perf-suite/gateway-mcp/) — MCP source code + mount configuration
 - 🌐 [FastMCP documentation](https://gofastmcp.com/) — official FastMCP framework docs
-- 📄 Per-MCP READMEs — each of the 8 mounted MCPs has its own README under `docker/<mcp>-mcp/`
+- 📄 Per-MCP READMEs — each mounted MCP, including optional PerfViz, has its own README under `docker/<mcp>-mcp/`

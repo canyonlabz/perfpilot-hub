@@ -89,13 +89,15 @@ implementation and official sources; do not research unrelated technologies.
 
 ## FastMCP
 
-- Target the approved version-3 implementation and >=3.4.2,<4 dependency range.
-- Consult version-3 documentation or matching source/release tags; do not use
-  current-major examples as proof that an API exists in the installed version.
+- Target the approved FastMCP 4.2.10 pin (`fastmcp==4.2.10`; PerfViz uses
+  `fastmcp[apps]==4.2.10`).
+- Consult FastMCP 4 documentation or the matching 4.2.10 source/release tag;
+  do not use another major release, or a later unpinned 4.2.x patch, as proof
+  that an API exists in the approved version.
 - Preserve established gateway, service, namespace, transport, and tool contracts.
 - Future-ready means isolating integration boundaries and recording verified
-  migration risks. It does not authorize v4 APIs, speculative compatibility
-  shims, dependency upgrades, or a migration.
+  migration risks. It does not authorize unapproved APIs, speculative
+  compatibility shims, dependency upgrades, or a further migration.
 
 ## Docker and deployment
 

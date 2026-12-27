@@ -44,6 +44,8 @@ The goal of this directory is to help end-users, contributors, and performance e
 | [`perfanalysis-mcp/sla_configuration_guide.md`](perfanalysis-mcp/sla_configuration_guide.md) | SLA threshold configuration |
 | [`perfreport-mcp/report_template_guidelines.md`](perfreport-mcp/report_template_guidelines.md) | Performance report template authoring rules |
 | [`playwright-mcp/playwright_mcp_configuration_guide.md`](playwright-mcp/playwright_mcp_configuration_guide.md) | Playwright MCP configuration and browser automation |
+| [`../mcp-perf-suite/github-mcp/README.md`](../mcp-perf-suite/github-mcp/README.md) | GitHub MCP for publishing JMX files |
+| [`../mcp-perf-suite/perfviz-mcp/README.md`](../mcp-perf-suite/perfviz-mcp/README.md) | PerfViz saved-run dashboards |
 
 ### 🗄️ Database
 
@@ -99,3 +101,5 @@ changes are tracked in the repository-root [`CHANGELOG.md`](../CHANGELOG.md).
 | [`agent-framework/frontend/ui/README.md`](../agent-framework/frontend/ui/README.md) | Web UI (Next.js + CopilotKit) |
 | [`mcp-perf-suite/README.md`](../mcp-perf-suite/README.md) | MCP source tree overview |
 | [`mcp-perf-suite/gateway-mcp/README.md`](../mcp-perf-suite/gateway-mcp/README.md) | Gateway MCP (unified endpoint) |
+| [`mcp-perf-suite/perfviz-mcp/README.md`](../mcp-perf-suite/perfviz-mcp/README.md) | PerfViz MCP (saved-run dashboards) |
+| [`mcp-perf-suite/github-mcp/README.md`](../mcp-perf-suite/github-mcp/README.md) | GitHub MCP (JMX publishing) |

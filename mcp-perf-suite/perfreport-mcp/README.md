@@ -1,7 +1,7 @@
 # 🚦 PerfReport MCP Server
 
 Welcome to the **PerfReport MCP Server**!
-This Python-based MCP server is built using FastMCP 3.4.x to generate easy-to-share, stakeholder-ready performance reports from your BlazeMeter and Datadog analysis workflows.
+This Python-based MCP server is built using FastMCP 4.2.10 to generate easy-to-share, stakeholder-ready performance reports from your BlazeMeter and Datadog analysis workflows.
 
 ---
 
@@ -274,4 +274,4 @@ This project is part of the PerfPilot-Hub suite. See the repository root for lic
 
 ---
 
-Built with ❤️ using FastMCP 3.4.x and Matplotlib.
+Built with ❤️ using FastMCP 4.2.10 and Matplotlib.

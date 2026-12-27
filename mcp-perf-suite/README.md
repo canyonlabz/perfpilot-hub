@@ -7,8 +7,8 @@ Welcome to the **MCP Perf Suite** — a modular collection of MCP servers design
 ## 🚀 Gateway MCP
 
 **Gateway MCP** is the central MCP gateway that gives AI agents a single endpoint into
-the entire performance testing toolchain. Instead of connecting to 9 separate MCP servers,
-connect to one:
+the entire performance testing toolchain. Instead of connecting to each gateway-mounted
+MCP server separately, connect to one:
 
 > "Connect your AI agent to **Gateway MCP** and get the full performance testing
 > toolchain through one MCP endpoint."
@@ -40,6 +40,9 @@ This repository hosts multiple MCP servers, each designed for a specific role in
 - **Performance Test Analysis MCP Server:**  
   Perform deep analysis of BlazeMeter test results alongside Datadog system metrics (e.g., CPU, Memory). Includes log analysis of both JMeter and Datadog logs, followed by time-series correlation across datasets to detect anomalies and provide actionable insights.
 
+- **PerfViz MCP Server:**  
+  Display saved BlazeMeter results as an interactive dashboard. The gateway exposes `perfviz_show_test_run_dashboard`. PerfViz is enabled by default in Aspire and the full-stack Compose files, and can be skipped with `PERFVIZ_ENABLED=false`.
+
 ### 🧠 AI Memory & Learning
 - **PerfMemory MCP Server:**  
   Persistent memory and lessons-learned layer backed by PostgreSQL with pgvector and Apache AGE. Stores debug sessions, attempts, and vector embeddings of symptoms so AI agents can recall past fixes and avoid repeating mistakes. The Apache AGE knowledge graph enables cross-project issue discovery via structural relationship traversal. Supports OpenAI, Azure OpenAI, and Ollama embedding providers.
@@ -53,6 +56,9 @@ This repository hosts multiple MCP servers, each designed for a specific role in
 
 - **SharePoint MCP Server:**  
   Upload and archive performance test artifacts (files, folders, reports) to SharePoint document libraries for long-term persistence. Supports dual authentication (Bearer token and cookie-based FedAuth/rtFa), automatic chunked uploads for large files, KQL search, and library discovery. Uses browser-based authentication (no Azure AD app registration required).
+
+- **GitHub MCP Server:**  
+  Publish a locally generated JMX or supporting file to a caller-selected `owner/repo/branch/path`. This is the version-control step in the A2A and Web UI new-JMX pipeline.
 
 ### 💬 Notifications & Communication
 - **MS Teams MCP Server:**  
@@ -142,13 +148,14 @@ perfpilot-hub/mcp-perf-suite/
 ├── confluence-mcp/          # Confluence MCP server
 ├── datadog-mcp/             # Datadog MCP server
 ├── gateway-mcp/             # 🛩️ Gateway MCP — unified MCP gateway
+├── github-mcp/              # GitHub Contents API integration
 ├── jmeter-mcp/              # JMeter MCP server
 ├── msteams-mcp/             # MS Teams notifications MCP
 ├── perfanalysis-mcp/        # Performance test analysis MCP
 ├── perfmemory-mcp/          # AI memory & lessons learned MCP
 ├── perfreport-mcp/          # Reporting and formatting MCP
+├── perfviz-mcp/             # Interactive dashboards for saved results
 ├── sharepoint-mcp/          # SharePoint artifact storage MCP
-├── streamlit-ui/            # Streamlit web UI for viewing test results
 ├── README.md                # This file: repo overview and guidance
 └── LICENSE                  # Repository license (MIT)
 
@@ -158,7 +165,7 @@ perfpilot-hub/mcp-perf-suite/
 
 ## ▶️ Getting Started
 
-All MCP servers use **FastMCP 3.4.x** and **Python 3.12+**. Each server has its own README with detailed setup instructions, configuration, and tool reference. Navigate to the server's folder and follow its README to get started.
+All MCP servers use **FastMCP 4.2.10** and **Python 3.12+**. Each server has its own README with detailed setup instructions, configuration, and tool reference. Navigate to the server's folder and follow its README to get started.
 
 | MCP Server | Folder | README | Prerequisites |
 |------------|--------|--------|---------------|
@@ -167,9 +174,11 @@ All MCP servers use **FastMCP 3.4.x** and **Python 3.12+**. Each server has its 
 | BlazeMeter | `blazemeter-mcp/` | [README](blazemeter-mcp/README.md) | BlazeMeter API key |
 | Datadog | `datadog-mcp/` | [README](datadog-mcp/README.md) | Datadog API + App keys |
 | Performance Analysis | `perfanalysis-mcp/` | [README](perfanalysis-mcp/README.md) | BlazeMeter or JMeter test artifacts |
-| PerfMemory | `perfmemory-mcp/` | [README](perfmemory-mcp/README.md) | PostgreSQL + pgvector + Apache AGE ([setup guide](docs/pgvector_installation_guide.md)), embedding API key |
+| PerfMemory | `perfmemory-mcp/` | [README](perfmemory-mcp/README.md) | PostgreSQL + pgvector + Apache AGE ([setup guide](../docs/database/pgvector_installation_guide.md)), embedding API key |
 | Performance Report | `perfreport-mcp/` | [README](perfreport-mcp/README.md) | Analysis artifacts |
+| PerfViz | `perfviz-mcp/` | [README](perfviz-mcp/README.md) | Saved BlazeMeter CSVs under `artifacts/<test_run_id>/blazemeter/` |
 | Confluence | `confluence-mcp/` | [README](confluence-mcp/README.md) | Confluence token (cloud or on-prem) |
+| GitHub | `github-mcp/` | [README](github-mcp/README.md) | GitHub personal access token |
 | MS Teams | `msteams-mcp/` | [README](msteams-mcp/README.md) | Microsoft Teams account, Edge or Chrome |
 | SharePoint | `sharepoint-mcp/` | [README](sharepoint-mcp/README.md) | SharePoint Online account, Edge or Chrome |
 
@@ -293,5 +302,5 @@ This project is licensed under the MIT License. See the LICENSE file for details
 
 ---
 
-Created with ❤️ to enable next-gen performance testing, analysis, and reporting powered by FastMCP 3.4.x and AI.
+Created with ❤️ to enable next-gen performance testing, analysis, and reporting powered by FastMCP 4.2.10 and AI.
 
