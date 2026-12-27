@@ -168,7 +168,7 @@ to keep in sync — there is one tier with two doors.
 | `agents/` | One subfolder per agent following a strict **four-file pattern** (`agent.py`, `agent_card.json`, `INSTRUCTIONS.md`, plus one of `config.yaml` / `config.example.yaml`). One orchestrator + six specialists: **execution-agent** (BlazeMeter), **script-agent** (Playwright/JMeter with multi-turn tool loop and Loop Engineering), **monitoring-agent** (Datadog), **analysis-agent** (PerfAnalysis), **reporting-agent** (PerfReport + Confluence), **notifications-agent** (Teams/SharePoint). |
 | `utils/` | Shared agent-layer infrastructure: LLM provider abstraction (OpenAI / Azure OpenAI / Ollama), per-agent loader, async PostgreSQL pool, session + thread + task + checkpoint + HITL stores, identity resolver, ownership guard, **FastMCP `StreamableHttpTransport` client** for routing every agent's tool calls through PerfPilot Hub with per-agent namespace allowlist filtering, **trace store** for async fire-and-forget persistence of tool-call traces and token-ledger metrics. |
 | `workflows/` | Agent-to-agent Python pipelines (e2e, extraction, analysis-report, comparison). |
-| `frontend/` | CopilotKit React skeleton (`ui-react/`) plus the AG-UI bridge adapter. |
+| `frontend/` | CopilotKit React application (`ui/`) plus the AG-UI bridge adapter. |
 | `config/` | Runtime YAML: global LLM defaults, per-agent enable/disable, session-cookie tunables. |
 | `sql/` | DDL for the new `perfagent_state` PostgreSQL database (eight JSONB tables: sessions, threads, tasks, checkpoints, conversation messages, tool-call traces, HITL approvals, token ledger). |
 
@@ -210,11 +210,10 @@ protocols** at every layer:
   they route through PerfPilot Hub, which means swapping Datadog for
   New Relic, or BlazeMeter for k6 Cloud, means swapping the underlying
   MCP server, not changing agent code.
-- **[AG-UI](https://docs.ag2.ai/) (Agent-User Interaction protocol)**
+- **[AG-UI](https://docs.ag-ui.com/introduction) (Agent-User Interaction protocol)**
   for the browser-facing chat surface. Hosted natively by AG2's
-  `AGUIStream`, with CopilotKit as the React frontend of choice but
-  technology-agnostic by URL contract (`/api/perfpilot/chat` instead
-  of `/api/copilotkit/...`).
+  `AGUIStream` at `/copilotkit/`. The CopilotKit frontend talks to that
+  backend through `/api/copilotkit`.
 - **OIDC / JWT** ready for upstream authentication. The identity
   resolver accepts any verifying middleware (oauth2-proxy, reverse-proxy
   mTLS, cloud-native auth — your choice) without any vendor SDK imports
@@ -389,14 +388,14 @@ milestone
   [BlazeMeter](../mcp-perf-suite/blazemeter-mcp/), [Datadog](../mcp-perf-suite/datadog-mcp/),
   [PerfAnalysis](../mcp-perf-suite/perfanalysis-mcp/), [PerfReport](../mcp-perf-suite/perfreport-mcp/),
   [Confluence](../mcp-perf-suite/confluence-mcp/), [PerfMemory](../mcp-perf-suite/perfmemory-mcp/),
-  [GitHub](../mcp-perf-suite/github-mcp/)
+  [GitHub](../mcp-perf-suite/github-mcp/), [PerfViz](../mcp-perf-suite/perfviz-mcp/)
 - **A2A + Web UI new-JMX pipeline metadata reference:**
   [docs/agent-framework/a2a_new_jmx_pipeline_guide.md](../docs/agent-framework/a2a_new_jmx_pipeline_guide.md)
 - **Agent skills:**
   [docs/agent-framework/agent-skills.md](../docs/agent-framework/agent-skills.md)
 - **Environment name → BlazeMeter workspace/project + host + cert profile mapping:**
   [backend/config/environments.example.yaml](./backend/config/environments.example.yaml)
-- **Post-test results hub (Streamlit UI):** [streamlit-ui/](../mcp-perf-suite/streamlit-ui/)
+- **Web UI (CopilotKit / FlightDeck):** [frontend/ui/](./frontend/ui/)
 - **AG2 (the multi-agent framework PerfPilot is built on):**
   [docs.ag2.ai](https://docs.ag2.ai/)
 - **A2A protocol spec:** [google.github.io/A2A](https://google.github.io/A2A/)

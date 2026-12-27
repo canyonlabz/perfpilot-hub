@@ -24,6 +24,7 @@ This document summarizes the enhancements added to PerfPilot-Hub during December
 - [✅ 16. FastMCP v4 upgrade completed](#16-fastmcp-v4-upgrade-completed)
 - [📁 17. MCP server layout](#17-mcp-server-layout)
 - [18. BlazeMeter run summary errors](#18-blazemeter-run-summary-errors)
+- [📚 19. Framework documentation refresh](#19-framework-documentation-refresh)
 - [📚 Previous Changelogs](#previous-changelogs)
 
 ---
@@ -475,6 +476,30 @@ is unchanged.
 
 ---
 
+<a id="19-framework-documentation-refresh"></a>
+
+## 📚 19. Framework documentation refresh
+
+**Branch:** `docs/update-framework-docs/`
+
+Current public documentation, READMEs, skills, and Cursor rules now describe
+the implemented stack: AG2 `1.3.2`, AG-UI `1.0.0`, CopilotKit `1.88.0`,
+FastMCP `4.2.10`, and PerfViz as an optional gateway-mounted MCP. Current
+docs no longer present Streamlit as the Web UI; the CopilotKit frontend is
+the current browser surface. Historical monthly changelogs were left
+unchanged.
+
+- Updated the technology baseline and FastMCP rule to the `4.2.10` pin.
+- Replaced remaining FastMCP `3.4.x` README claims with `4.2.10`.
+- Documented nine gateway-mounted servers, including optional PerfViz.
+- Removed leftover Streamlit references from current docs and rules.
+- Added GitHub and PerfViz to the docs index and suite overview.
+
+Installed package versions and MCP `uv.lock` files were not re-measured or
+updated in this documentation pass.
+
+---
+
 ## 📚 Previous Changelogs
 
 | Month | Link | Highlights |
@@ -493,4 +518,4 @@ is unchanged.
 
 ---
 
-*Last Updated: December 21, 2026*
+*Last Updated: December 27, 2026*

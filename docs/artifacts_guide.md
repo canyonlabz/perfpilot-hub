@@ -31,7 +31,7 @@ This means:
 
 ### Local Execution
 
-All MCP servers run on your local machine. JMeter runs headless locally. Playwright automates your local browser. The Streamlit UI reads from local files. The only external calls are to third-party APIs when you explicitly use them (BlazeMeter API, Datadog API, Confluence API).
+All MCP servers run on your local machine. JMeter runs headless locally. Playwright automates your local browser. The CopilotKit Web UI and PerfViz read saved results from local files. The only external calls are to third-party APIs when you explicitly use them (BlazeMeter API, Datadog API, Confluence API).
 
 This makes the suite well-suited for:
 
@@ -97,7 +97,7 @@ The MCP servers that use `artifacts_path`:
 | **perfanalysis-mcp** | `blazemeter/`, `jmeter/`, `datadog/` | `analysis/` subfolder |
 | **perfreport-mcp** | `analysis/` | `reports/`, `charts/` subfolders |
 | **confluence-mcp** | `reports/` | - (publishes to Confluence) |
-| **streamlit-ui** | All subfolders | - (read-only display) |
+| **perfviz-mcp** | `blazemeter/` | `visualizations/` derived dashboard files |
 
 ---
 
@@ -157,10 +157,15 @@ artifacts/<test_run_id>/
 │   ├── performance_report_<id>.md       # Markdown performance report
 │   └── report_metadata_<id>.json        # Report metadata (template, revision)
 │
-└── charts/                              # PerfReport MCP chart images
-    ├── CPU_UTILIZATION_MULTILINE.png
-    ├── MEMORY_UTILIZATION_MULTILINE.png
-    └── RESP_TIME_P90_VUSERS_DUALAXIS.png
+├── charts/                              # PerfReport MCP chart images
+│   ├── CPU_UTILIZATION_MULTILINE.png
+│   ├── MEMORY_UTILIZATION_MULTILINE.png
+│   └── RESP_TIME_P90_VUSERS_DUALAXIS.png
+│
+└── visualizations/                      # PerfViz derived dashboard files
+    └── performance/
+        ├── timeline.csv
+        └── metadata.json
 ```
 
 ---
@@ -176,7 +181,7 @@ These folders are intentionally separate. They represent different sources of tr
 
 ### Consumer-Side Fallback
 
-Since downstream tools (PerfAnalysis, Streamlit UI) need to read test results regardless of their source, they implement a fallback pattern:
+Since downstream tools (PerfAnalysis) need to read test results regardless of their source, they implement a fallback pattern:
 
 1. Check `blazemeter/test-results.csv` first
 2. If not found, check `jmeter/test-results.csv`
@@ -185,7 +190,6 @@ This fallback is implemented in:
 
 | Consumer | File |
 |----------|------|
-| Streamlit UI | `streamlit-ui/src/services/artifact_loader.py` |
 | PerfAnalysis - performance analyzer | `perfanalysis-mcp/services/performance_analyzer.py` |
 | PerfAnalysis - statistical analyzer | `perfanalysis-mcp/utils/statistical_analyzer.py` |
 | PerfAnalysis - bottleneck analyzer | `perfanalysis-mcp/services/bottleneck_analyzer.py` |
@@ -230,9 +234,9 @@ See the [JMeter HITL User Guide](jmeter_hitl_user_guide.md) for the full workflo
 
 | File | Producer | Purpose | Consumed By |
 |------|----------|---------|-------------|
-| `test-results.csv` | BlazeMeter MCP or JMeter MCP | Raw JTL sample data (timestamps, response times, errors) | PerfAnalysis, Bottleneck Analyzer, Streamlit UI |
-| `aggregate_performance_report.csv` | BlazeMeter MCP or JMeter MCP | Per-label aggregate stats (avg, P90, P95, error %) | PerfAnalysis, Streamlit UI |
-| `performance_analysis.json` | PerfAnalysis MCP | Full analysis results with SLA compliance | PerfReport, Streamlit KPI Dashboard |
+| `test-results.csv` | BlazeMeter MCP or JMeter MCP | Raw JTL sample data (timestamps, response times, errors) | PerfAnalysis, Bottleneck Analyzer, PerfViz |
+| `aggregate_performance_report.csv` | BlazeMeter MCP or JMeter MCP | Per-label aggregate stats (avg, P90, P95, error %) | PerfAnalysis, PerfViz |
+| `performance_analysis.json` | PerfAnalysis MCP | Full analysis results with SLA compliance | PerfReport |
 | `bottleneck_analysis.json` | PerfAnalysis MCP | Bottleneck detection findings | PerfReport |
 | `correlation_analysis.json` | PerfAnalysis MCP | Cross-correlation of perf + infra metrics | PerfReport |
 | `results_tree.csv` | JMeter listener (built-in) | Detailed per-sample data from View Results Tree | Manual inspection |
@@ -269,7 +273,7 @@ This mirrors the backup convention used by Apache JMeter itself. The backup coun
 
 5. **Deleting a `test_run_id` folder** removes all data for that run -- scripts, results, analysis, reports, and charts. There is no undo (unless you have a backup).
 
-6. **The Streamlit UI discovers test runs** by scanning subfolders under `artifacts/`. Each subfolder name becomes a selectable `test_run_id` in the KPI Dashboard dropdown.
+6. **PerfViz dashboards** read a saved run from `artifacts/<test_run_id>/blazemeter/` and may write derived files under `visualizations/performance/`. The CopilotKit Web UI is the current browser surface for chatting with the agents and viewing those dashboards.
 
 ---
 

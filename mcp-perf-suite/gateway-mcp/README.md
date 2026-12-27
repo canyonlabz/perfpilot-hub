@@ -3,9 +3,9 @@
 The **PerfPilot Hub** is the central MCP gateway for the MCP Perf Suite. It gives AI
 agents a single endpoint into the performance testing lifecycle, routing them to
 specialized MCP servers for JMeter, BlazeMeter, Datadog, analysis, reporting,
-collaboration, and debugging memory.
+collaboration, debugging memory, GitHub publishing, and saved-run dashboards.
 
-Built on FastMCP v3.4.x's `create_proxy()` composition — each MCP server is
+Built on FastMCP 4.2.10 `create_proxy()` composition — each MCP server is
 proxied through the gateway with full isolation.
 
 > "Connect your AI agent to **PerfPilot Hub** and get the full performance testing
@@ -50,7 +50,7 @@ HTTP endpoint.
 
 - ✅ Python 3.12+
 - ✅ All configured remote MCP servers set up with their own `.venv` and dependencies installed
-- ✅ FastMCP v3.4.x+ installed in the gateway venv
+- ✅ FastMCP 4.2.10 installed in the gateway venv
 
 ---
 
@@ -122,25 +122,26 @@ PerfPilot Hub is configured via `config.yaml`:
 
 ```yaml
 server:
-  name: "perfpilot-hub"
+  name: "perfpilot-mcp-gateway"
   transport: "stdio"       # "stdio" for local, "http" for Aspire/Docker
   host: "0.0.0.0"
   port: 8125
 
-servers:
-  # Core servers (gateway-mounted)
-  jmeter: true
-  blazemeter: true
-  datadog: true
-  perfanalysis: true
-  perfreport: true
-  confluence: true
-  perfmemory: true
-  github: true
-  # Not gateway-mounted (browser-based auth)
-  # msteams: false
-  # sharepoint: false
+mcp_urls:
+  jmeter: ""
+  blazemeter: ""
+  datadog: ""
+  perfanalysis: ""
+  perfreport: ""
+  confluence: ""
+  perfmemory: ""
+  github: ""
+  perfviz: ""  # PERFVIZ_ENABLED=false overrides both YAML and MCP_URL_PERFVIZ.
 ```
+
+Empty `mcp_urls` values skip that mount. `MCP_URL_<NAME>` environment
+variables override the YAML values. MS Teams and SharePoint stay local
+stdio servers and are not listed here.
 
 ### 🔀 Environment Variable Overrides
 
@@ -167,7 +168,8 @@ path segment so a client can read the URI returned by `tools/list`:
 | 📝 PerfReport | `perfreport` | `perfreport_create_performance_test_report` |
 | 📚 Confluence | `confluence` | `confluence_publish_page` |
 | 🧠 PerfMemory | `perfmemory` | `perfmemory_store_debug_session` |
-| 🐙 GitHub | `github` | `github_push_jmx_to_branch` |
+| 🐙 GitHub | `github` | `github_push_jmx` |
+| 📊 PerfViz | `perfviz` | `perfviz_show_test_run_dashboard` |
 
 > **Not gateway-mounted:** MS Teams (`msteams`) and SharePoint (`sharepoint`)
 > require browser-based authentication and are accessed directly when configured.

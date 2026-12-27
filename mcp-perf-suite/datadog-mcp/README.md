@@ -1,6 +1,6 @@
 # Datadog MCP Server
 
-Welcome to the Datadog MCP Server! 🎉 This is a Python-based MCP server built with **FastMCP 3.4.x** to seamlessly integrate with Datadog's monitoring APIs for performance testing correlation and infrastructure metrics collection.
+Welcome to the Datadog MCP Server! 🎉 This is a Python-based MCP server built with **FastMCP 4.2.10** to seamlessly integrate with Datadog's monitoring APIs for performance testing correlation and infrastructure metrics collection.
 
 ***
 
@@ -391,4 +391,4 @@ Feel free to open issues or submit pull requests!
 
 ***
 
-Created with ❤️ using FastMCP 3.4.x and Datadog APIs
+Created with ❤️ using FastMCP 4.2.10 and Datadog APIs

@@ -26,6 +26,8 @@ read or validate `.env` files before starting a workflow.
 | BlazeMeter | `BLAZEMETER_API_KEY`, `BLAZEMETER_API_SECRET` | `.env` or environment variables |
 | Datadog | `DD_API_KEY`, `DD_APP_KEY` | `.env` or environment variables |
 | Confluence | `CONFLUENCE_TOKEN`, `CONFLUENCE_USER` (cloud) or `CONFLUENCE_PAT` (onprem) | `.env` or environment variables |
+| GitHub | `GITHUB_PERSONAL_ACCESS_TOKEN` (optional fallback `GITHUB_TOKEN`) | `.env` or environment variables |
+| PerfViz | none | saved artifacts only |
 
 **Azure DevOps (optional):** ADO integration is only relevant for users who use Azure
 DevOps. It is not a universal requirement. Users who use JIRA or other systems will not
@@ -46,7 +48,8 @@ artifacts/{test_run_id}/
 ├── analysis/         # PerfAnalysis JSON outputs
 ├── reports/          # Generated reports, revisions, metadata
 ├── charts/           # Generated PNG chart images
-└── jmeter/           # JMX scripts, network captures, correlation files
+├── jmeter/           # JMX scripts, network captures, correlation files
+└── visualizations/   # PerfViz derived dashboard files
 ```
 
 - Test comparison artifacts use: `artifacts/comparisons/{comparison_id}/`
@@ -80,4 +83,9 @@ artifacts/{test_run_id}/
 | PerfReport   | `chart_schema.yaml`                                       | Chart definitions, unit configuration                               |
 | PerfReport   | `chart_colors.yaml`                                       | Color palettes for charts                                           |
 | Confluence   | `config.yaml` / `config.mac.yaml` / `config.windows.yaml` | Pagination limits                              |
-| Streamlit    | `config.yaml` / `config.mac.yaml` / `config.windows.yaml` | Port settings, page title                      |
+| PerfMemory   | `config.yaml` / `config.mac.yaml` / `config.windows.yaml` | Memory, embedding, and database settings       |
+| GitHub       | `config.example.yaml`                                     | API base URL, TLS, timeout, default commit message |
+| PerfViz      | `config.example.yaml`                                     | Artifacts path for saved-run dashboards        |
+| Gateway      | `config.example.yaml`                                     | Gateway transport and upstream MCP URLs        |
+| MS Teams     | `config.example.yaml`                                     | Teams notification targets and browser login   |
+| SharePoint   | `config.example.yaml`                                     | SharePoint upload and browser login settings   |

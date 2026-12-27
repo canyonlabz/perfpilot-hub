@@ -41,6 +41,11 @@ The pipeline executes in this order:
 Each workflow can also be run independently if needed (e.g., running Datadog workflow
 days after test completion).
 
+After BlazeMeter artifacts are saved, PerfViz can show an interactive dashboard for
+that run with `perfviz_show_test_run_dashboard`. That display step is optional and
+does not change the required pipeline order. GitHub MCP is used by the JMX publish
+pipeline, not by this report workflow.
+
 ### Data Flow Between Workflows
 
 Variables that must be passed between workflows:

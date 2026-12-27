@@ -231,4 +231,4 @@ Report bugs, request features, or contribute at the
 - 📖 [`docker/README.md`](../README.md) — full PerfPilot Hub Docker guide (topology, ports, routing, corporate CA)
 - 📂 [`mcp-perf-suite/gateway-mcp/`](../../mcp-perf-suite/gateway-mcp/) — MCP source code + mount configuration
 - 🌐 [FastMCP documentation](https://gofastmcp.com/) — official FastMCP framework docs
-- 📄 Per-MCP READMEs — each of the 8 mounted MCPs has its own README under `docker/<mcp>-mcp/`
+- 📄 Per-MCP READMEs — each mounted MCP, including optional PerfViz, has its own README under `docker/<mcp>-mcp/`

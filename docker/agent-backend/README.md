@@ -158,7 +158,7 @@ Needs the `ag2[anthropic]` extra (already in the image).
 
 | Variable | Standalone default | Full-stack value | Purpose |
 |---|---|---|---|
-| `GATEWAY_MCP_URL` | `http://host.docker.internal:8125/perfpilot-mcp-gateway/mcp` | `http://perfpilot-mcp-gateway:8125/perfpilot-mcp-gateway/mcp` | Gateway aggregator for the 8 mounted MCPs |
+| `GATEWAY_MCP_URL` | `http://host.docker.internal:8125/perfpilot-mcp-gateway/mcp` | `http://perfpilot-mcp-gateway:8125/perfpilot-mcp-gateway/mcp` | Gateway aggregator for the mounted MCPs, including optional PerfViz |
 | `PLAYWRIGHT_MCP_URL` | `http://host.docker.internal:8117/mcp` | `http://perfpilot-mcp-playwright:8117/mcp` | Direct connection to the Playwright MCP (bypasses gateway) |
 
 **Optional split mode** — when any `MCP_URL_<name>` variable is set, the

@@ -31,12 +31,13 @@
 
 ### 🔌 MCP suite (FastMCP 4.2.10)
 
-- **10 first-party MCP servers** across the lifecycle: JMeter, BlazeMeter,
-  Datadog, PerfAnalysis, PerfReport, Confluence, PerfMemory, GitHub, MS Teams,
-  SharePoint.
-- **PerfPilot Hub (Gateway MCP)** composes **8** of them behind a single
+- **11 first-party MCP servers** across the lifecycle: JMeter, BlazeMeter,
+  Datadog, PerfAnalysis, PerfReport, Confluence, PerfMemory, GitHub, PerfViz,
+  MS Teams, SharePoint.
+- **PerfPilot Hub (Gateway MCP)** composes **9** of them behind a single
   endpoint via FastMCP `create_proxy()`: JMeter, BlazeMeter, Datadog,
-  PerfAnalysis, PerfReport, Confluence, PerfMemory, GitHub.
+  PerfAnalysis, PerfReport, Confluence, PerfMemory, GitHub, and optional
+  PerfViz (enabled by default).
 - **Outside the gateway:** MS Teams and SharePoint run standalone (they require
   browser-based authentication), and **Playwright MCP** — Microsoft's
   `playwright-mcp` — is an external, **stateful** browser-automation server the
@@ -163,7 +164,7 @@ message/artifact contracts, per-user isolation, and resume/HITL behavior.
 ```text
 Now      →  AG2 Orchestrator + specialists · Agent Skills · script repair subagent ·
             AG-UI Web UI + custom A2A ·
-            10 first-party MCP servers (8 behind the PerfPilot Hub gateway) + Playwright MCP · FastMCP 4.2.10 ·
+            11 first-party MCP servers (9 behind the PerfPilot Hub gateway) + Playwright MCP · FastMCP 4.2.10 ·
             structured artifact contracts + durable agent context · Docker + Aspire
 Phase 1  →  ✅ CopilotKit 1.x / @ag-ui/client 1.0.x · streaming chat  (ADO/JIRA binding carried forward)
 Phase 2  →  ✅ Agent Skills · script repair subagent
