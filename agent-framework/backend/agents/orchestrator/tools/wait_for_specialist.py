@@ -93,7 +93,9 @@ def _is_interrupted(status: str) -> bool:
 def _envelope(row: dict) -> str:
     """Same fields ``check_task_status`` returns, plus ``ok``."""
     from agents.orchestrator.agent import _adopt_test_run_id_from_start_result
+    from services.helpers.dashboard_refs import record_waited_dashboards
 
+    record_waited_dashboards(row)
     _adopt_test_run_id_from_start_result(row.get("result"))
     session_id = row.get("session_id")
     return json.dumps({

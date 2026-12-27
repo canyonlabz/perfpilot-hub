@@ -2,6 +2,14 @@
 
 PerfViz displays saved performance results from PerfPilot's shared artifacts directory. The standalone FastMCP server supports stdio and HTTP. It serves one interactive dashboard with a text summary for clients without MCP Apps support.
 
+## 💬 PerfPilot Web-UI
+
+With PerfViz enabled and the BlazeMeter results already saved, ask in the main chat, “Show the performance dashboard for test run 12345678.” Substitute your numeric BlazeMeter run ID. The Execution Agent reads the saved results. The Orchestrator summarizes the metrics, and the interactive view opens below the reply.
+
+Select **Summary**, **Timeline Report**, or **Request Stats** to explore the run. If the timeline is still being prepared, reopen the dashboard after processing finishes. If the view fails to load, **Retry dashboard** reloads the view without starting a load test or sending a new chat message.
+
+The message stores a task reference and dashboard index. AG-UI checks the thread and task owners before requesting the current view from PerfViz through the Gateway. The view reflects the artifacts at load time, so replacing them can change the charts while the original text remains unchanged. The browser runs the bundled Prefab renderer in a sandboxed frame. Keep the backend and PerfViz `prefab-ui` versions aligned when upgrading.
+
 ## 🚀 Standalone checks
 
 For stdio, install `requirements.txt` in a Python 3.12 virtual environment and launch `python perfviz.py` through an MCP client. No credentials are required.

@@ -74,13 +74,14 @@ descriptions, MCP namespaces, individual permissions (`mcp_tool_grants`),
 and operational status. The Execution Agent can use the individually granted
 `perfviz_show_test_run_dashboard` without a PerfViz namespace grant.
 This is intentional. Check both fields before describing permissions.
-The Web-UI currently receives a text summary from that call. A missing
-widget or URI is expected here. Do not suggest a registry change or another
-call to obtain a widget based on a text response. For chart requests, lead
-with the Web-UI limitation and give the metrics. The tool accepts only
-`test_run_id`. Do not relay speculation about display options, standalone
-viewers, or saved dashboard links. For interactive charts, users with
-Cursor connected to the PerfPilot Gateway can request the same run there.
+Summarize the returned metrics and any timeline notice. The Web-UI loads
+interactive charts automatically below the reply after the turn ends.
+For a successful dashboard request, give the results without disclaimers or
+directions to another viewer. A Web-UI render receipt on an earlier reply
+applies only to that reply. Do not infer success or failure
+from the absence of a widget or URL. Do not retry for a visual result or
+suggest display options, separate viewers, or registry changes. The tool
+accepts only `test_run_id`.
 Delegate questions about actual availability to the specialist. Use this catalog when:
 
 - A user asks "what can you do?" or "which specialists are available?"

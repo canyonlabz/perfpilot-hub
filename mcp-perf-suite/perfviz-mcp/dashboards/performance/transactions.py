@@ -1,8 +1,7 @@
 """Transaction detail for the saved run."""
 from typing import Any, cast
 
-from prefab_ui.components import Column, DataTable, DataTableColumn, ExpandableRow, Tab, Tabs, Text
-from prefab_ui.components.charts import BarChart, ChartSeries
+from prefab_ui.components import Column, DataTable, DataTableColumn, ExpandableRow, Grid, Progress, Tab, Tabs, Text
 
 from adapters.blazemeter import METRICS
 
@@ -26,15 +25,18 @@ def transactions(rows: list[dict[str, Any]]) -> None:
     with Tabs(value="P90"):
         for metric in METRICS:
             ranked = top_requests(rows, metric)
-            with Tab(metric), Column(gap=3):
-                Text(f"Highest {metric} · {ranked[0]['Transaction']} · {round(ranked[0][metric], 2):g} ms")
-                BarChart(
-                    data=[{"name": r["Transaction"],
-                           "ms": r[metric]} for r in ranked],
-                    series=[ChartSeries(dataKey="ms", label=f"{metric} (ms)")],
-                    xAxis="name", horizontal=True, height=max(290, 44 * len(ranked)), showLegend=False,
-                    showYAxis=True, animate=False,
-                )
+            title = "Avg" if metric == "Mean" else metric
+            with Tab(title), Column(gap=3):
+                # A fixed-width chart axis clips long test case and step names.
+                # Let labels wrap at the left, and share one scale across the ranking.
+                maximum = ranked[0][metric] or 1
+                for row in ranked:
+                    value = f"{round(row[metric], 2):g} ms"
+                    with Grid(column_template="minmax(0, 38%) minmax(0, 1fr) max-content",
+                              gap=2, align="center"):
+                        Text(row["Transaction"], css_class="request-label text-sm")
+                        Progress(value=row[metric], max=maximum, variant="info", ariaLabel=f"{row['Transaction']} {value}")
+                        Text(value, css_class="text-sm font-medium")
                 table = [
                     {key: round(row[key], 2) if isinstance(row.get(key), float) else row.get(key)
                      for key in COLUMNS}

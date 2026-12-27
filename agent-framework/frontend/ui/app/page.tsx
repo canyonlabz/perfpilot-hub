@@ -12,6 +12,24 @@ import type { Thread } from "@/lib/types";
 
 const STORAGE_KEY = "perfpilot_active_thread_id";
 
+function Conversation({ threadId }: { threadId: string }) {
+  const [rendered, setRendered] = useState<string[]>([]);
+  const onRendered = useCallback((key: string) => {
+    setRendered((prev) => prev.includes(key) ? prev : [...prev.slice(-7), key]);
+  }, []);
+  return (
+    <CopilotKit
+      runtimeUrl="/api/copilotkit"
+      agent="perfpilot-orchestrator"
+      threadId={threadId}
+      headers={rendered.length ? { "X-PerfPilot-Dashboards": rendered.join(",") } : undefined}
+      showDevConsole={false}
+    >
+      <ChatPanel threadId={threadId} onRendered={onRendered} />
+    </CopilotKit>
+  );
+}
+
 export default function HomePage() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
@@ -110,15 +128,7 @@ export default function HomePage() {
           onNewThread={handleNewThread}
         />
         {activeThreadId ? (
-          <CopilotKit
-            key={activeThreadId}
-            runtimeUrl="/api/copilotkit"
-            agent="perfpilot-orchestrator"
-            threadId={activeThreadId}
-            showDevConsole={false}
-          >
-            <ChatPanel threadId={activeThreadId} />
-          </CopilotKit>
+          <Conversation key={activeThreadId} threadId={activeThreadId} />
         ) : (
           <div className="pp-chat flex-1 flex items-center justify-center text-[var(--text-muted)]">
             <p className="text-sm">Select a thread to start chatting.</p>

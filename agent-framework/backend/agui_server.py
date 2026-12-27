@@ -70,6 +70,7 @@ from utils import (
     auth,
 )
 from services import settings_catalog, task_executor, user_identity
+from services.helpers.dashboard_refs import begin_dashboard_turn, end_dashboard_turn
 from services.resolvers import project_catalog
 from stores import (
     conversation_store,
@@ -367,7 +368,10 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                     rows = await conversation_store.list_for_thread(
                         thread_id, limit=200, ascending=True,
                     )
-                    prior_history_ag_ui = [_db_row_to_ag_ui_message(r) for r in rows]
+                    # Browser receipts are advisory. Match only stored links in this
+                    # owner's thread and never interpolate header text into prompts.
+                    rendered = set(request.headers.get("X-PerfPilot-Dashboards", "")[:512].split(","))
+                    prior_history_ag_ui = [_db_row_to_ag_ui_message(r, rendered) for r in rows]
                     prior_history_ag_ui = [m for m in prior_history_ag_ui if m is not None]
                 except Exception:
                     log.exception(
@@ -653,6 +657,8 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                 # Replacing messages from conversation_messages is still what
                 # this turn sees. Observers passed here are added to the
                 # harness observers.
+                dashboards: list[dict] = []
+                turn_token = begin_dashboard_turn(thread_id, dashboards)
                 try:
                     async for chunk in stream.dispatch(
                         modified,
@@ -686,7 +692,10 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                                 thread_id,
                                 agent_name="orchestrator",
                                 role="assistant",
-                                content={"text": full_text, "source": "copilotkit"},
+                                content={
+                                    "text": full_text, "source": "copilotkit",
+                                    **({"dashboards": list(dashboards)} if dashboards else {}),
+                                },
                             )
                             await thread_store.touch_thread(thread_id)
                         except Exception:
@@ -695,6 +704,7 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                                 thread_id,
                             )
                 finally:
+                    end_dashboard_turn(turn_token)
                     # Flush durable event history before closing the stream,
                     # while its retained history is still readable. flush()
                     # logs/swallows its own errors; guard anyway so a surprise
@@ -728,7 +738,7 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
     return HistoryAwareCopilotKitEndpoint
 
 
-def _db_row_to_ag_ui_message(row: Any) -> Any:
+def _db_row_to_ag_ui_message(row: Any, rendered: set[str] | None = None) -> Any:
     """Convert a `conversation_messages` row to an AG-UI message instance.
 
     Returns None for malformed rows (unknown role / unrenderable content)
@@ -739,6 +749,13 @@ def _db_row_to_ag_ui_message(row: Any) -> Any:
     role = getattr(row, "role", None)
     content = getattr(row, "content", None)
     text = _coerce_text_from_db_content(content)
+    if role == "assistant" and rendered and isinstance(content, dict):
+        links = content.get("dashboards")
+        if isinstance(links, list) and links and all(
+            isinstance(link, dict) and f"{link.get('task_id')}:{link.get('index')}" in rendered
+            for link in links
+        ):
+            text += "\n[Web-UI reported rendering the inline dashboard for this reply.]"
     msg_id = f"db-{getattr(row, 'id', '')}"
     try:
         if role == "user":
@@ -946,6 +963,17 @@ def _apply_user_cookie(response: Response, user_id: str) -> None:
 # =============================================================================
 
 def _register_routes(app: FastAPI) -> None:
+    @app.get("/api/dashboards/renderer", tags=["tasks"])
+    def dashboard_renderer() -> Response:
+        """Static offline assets only. Task data is loaded via the owner-checked route."""
+        from prefab_ui.renderer import get_renderer_head
+
+        return Response(
+            get_renderer_head(mode="bundled"),
+            media_type="text/plain",
+            headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+        )
+
     @app.get("/health", tags=["meta"])
     async def health() -> dict:
         return {"status": "ok", "service": "agui", "version": SERVER_VERSION}

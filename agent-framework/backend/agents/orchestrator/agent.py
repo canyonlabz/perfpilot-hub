@@ -410,6 +410,7 @@ async def _standalone_get_task(task_id: UUID) -> Optional[dict]:
             "agent_name": row["agent_name"],
             "status": row["status"],
             "test_run_id": row["test_run_id"],
+            "thread_id": row["thread_id"],
             "result": result_val,
             "error": error_val,
             "submitted_at": row["submitted_at"].isoformat() if row["submitted_at"] else None,

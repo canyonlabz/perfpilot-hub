@@ -22,6 +22,8 @@ dependencies = [
 
   # MCP client - reaches the PerfPilot Hub gateway (perf-gateway:8000)
   "fastmcp==4.2.10",
+  # Bundled renderer for inline PerfViz dashboards.
+  "prefab-ui==0.22.0",
 
   # FastAPI + ASGI for the A2A server (port 8101) and AG-UI bridge (port 8102)
   "fastapi>=0.115.0",

@@ -7,6 +7,42 @@ from typing import TypeGuard
 
 
 _runs: ContextVar[dict[str, None] | None] = ContextVar("dashboard_runs", default=None)
+_turn: ContextVar[tuple[str, list[dict]] | None] = ContextVar("dashboard_turn", default=None)
+
+
+def message_dashboards(task_id: object, agent: str, status: str, result: object) -> list[dict]:
+    """Link to Phase 3B by task and index. Never copy view data into messages."""
+    if agent != "execution-agent" or status != "completed" or not isinstance(result, dict):
+        return []
+    refs = result.get("dashboard_refs")
+    if not isinstance(refs, list):
+        return []
+    return [
+        {"task_id": str(task_id), "index": index}
+        for index in range(len(refs)) if referenced_run(result, index) is not None
+    ]
+
+
+def begin_dashboard_turn(thread_id: str, links: list[dict]):
+    """Child tool calls share this list only for the current CopilotKit turn."""
+    return _turn.set((thread_id, links))
+
+
+def end_dashboard_turn(token) -> None:
+    _turn.reset(token)
+
+
+def record_waited_dashboards(row: dict) -> None:
+    turn = _turn.get()
+    if not turn or not turn[0] or row.get("thread_id") != turn[0]:
+        return
+    agent = row.get("agent_name")
+    status = row.get("status")
+    if not isinstance(agent, str) or not isinstance(status, str):
+        return
+    for link in message_dashboards(row.get("task_id"), agent, status, row.get("result")):
+        if link not in turn[1]:
+            turn[1].append(link)
 
 
 @contextmanager

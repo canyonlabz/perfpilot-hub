@@ -25,6 +25,10 @@ export const POST = async (req: NextRequest) => {
   const token = extractToken(cookie);
 
   const headers: Record<string, string> = { cookie };
+  const dashboards = req.headers.get("X-PerfPilot-Dashboards");
+  if (dashboards && dashboards.length <= 512) {
+    headers["X-PerfPilot-Dashboards"] = dashboards;
+  }
   if (token) {
     headers["X-PerfPilot-Token"] = token;
   }

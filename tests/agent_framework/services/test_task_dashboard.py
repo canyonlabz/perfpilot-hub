@@ -1,12 +1,41 @@
 """HTTP boundary between a completed Web-UI task and its inline dashboard."""
 
 from types import SimpleNamespace
+from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
 import pytest
 from fastapi import FastAPI
+
+
+def test_renderer_pin_matches_perfviz_in_local_and_docker_installs():
+    import tomllib
+
+    root = Path(__file__).resolve().parents[3]
+    backend = root / "agent-framework/backend"
+    with (backend / "pyproject.toml").open("rb") as project:
+        dependencies = tomllib.load(project)["project"]["dependencies"]
+    pins = [dep for dep in dependencies if dep.startswith("prefab-ui==")]
+    assert len(pins) == 1
+    for directory in (
+        backend, root / "docker/agent-backend",
+        root / "mcp-perf-suite/perfviz-mcp", root / "docker/perfviz-mcp",
+    ):
+        manifest = directory / "requirements.txt"
+        assert pins[0] in manifest.read_text(encoding="utf-8").splitlines(), manifest
+
+
+@pytest.mark.asyncio
+async def test_renderer_route_serves_bundled_assets(dashboard):
+    dashboard.path = "/api/dashboards/renderer"
+    response = await dashboard.get()
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert '<script type="module"' in response.text
+    assert "<style" in response.text
+    dashboard.gateway.assert_not_awaited()
 
 
 @pytest.fixture

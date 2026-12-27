@@ -27,6 +27,8 @@ ag-ui-protocol==1.0.0
 
 # MCP client
 fastmcp==4.2.10
+# AG-UI serves the bundled offline renderer for inline PerfViz dashboards.
+prefab-ui==0.22.0
 
 # Web servers (A2A on port 8101, AG-UI on port 8102)
 fastapi>=0.115.0

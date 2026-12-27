@@ -70,7 +70,23 @@ async def test_dashboard_contract(dashboard):
         assert "TC01_S01_Login" in payload and "TC02_TS02_Add Product to Cart" in payload and "404 ms" in payload
         assert "hidden-marker" not in payload
         assert "P90 response time" in payload
+        assert "Requests by minute" not in payload
+        assert "Avg response time (ms)" in payload
+        assert "Pass 100.00%" in payload and "Fail 0.00%" in payload
+        assert payload.count('"type": "PieChart"') == 1
+        assert "request-label" in payload and '"type": "Progress"' in payload
     assert before == path.read_bytes()
+
+
+def test_request_outcome_rates_use_sample_counts(dashboard):
+    _, view, _ = dashboard
+    from prefab_ui.components import Column
+
+    with Column() as summary:
+        view.overview({"Samples": 200, "Errors": 1, "Throughput": 1, "Mean": 3, "P90": 4}, [])
+    pie = summary.children[0].children[0].children[1]
+    assert pie.data == [{"outcome": "Pass", "rate": 0.995}, {"outcome": "Fail", "rate": 0.005}]
+    assert pie.show_tooltip and pie.value_format == "percent:2"
 
 
 @pytest.mark.parametrize("case", ["missing", "duplicate", "nonfinite", "counts", "columns", "run"])

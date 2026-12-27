@@ -168,12 +168,18 @@ async def _inject_completion_message(task: task_store.AgentTask) -> None:
         return
 
     summary = _build_completion_summary(task)
+    from services.helpers.dashboard_refs import message_dashboards
+
+    content: dict = {"text": summary, "source": "task_executor_callback"}
+    links = message_dashboards(task.task_id, task.agent_name, task.status, task.result)
+    if links:
+        content["dashboards"] = links
     try:
         await conversation_store.append_message(
             thread_id,
             agent_name="orchestrator",
             role="assistant",
-            content={"text": summary, "source": "task_executor_callback"},
+            content=content,
         )
         await thread_store.touch_thread(thread_id)
         log.info(
