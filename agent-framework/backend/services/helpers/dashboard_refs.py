@@ -3,6 +3,7 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import TypeGuard
 
 
 _runs: ContextVar[dict[str, None] | None] = ContextVar("dashboard_runs", default=None)
@@ -21,14 +22,28 @@ def collect_dashboard_refs(*, enabled: bool) -> Generator[list[dict[str, str]], 
         _runs.reset(token)
 
 
+def _valid_run(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and value.isascii() and value.isdecimal()
+
+
+def referenced_run(result: object, index: int) -> str | None:
+    """Resolve only a recorded performance dashboard, never a browser-supplied run."""
+    refs = result.get("dashboard_refs") if isinstance(result, dict) else None
+    if not isinstance(refs, list) or not 0 <= index < len(refs):
+        return None
+    ref = refs[index]
+    if not isinstance(ref, dict) or ref.get("kind") != "performance":
+        return None
+    run = ref.get("test_run_id")
+    return run if _valid_run(run) else None
+
+
 def record_dashboard(test_run_id: object, structured_content: object) -> None:
     """Only record the dispatched ID when PerfViz supplied a Prefab view."""
     runs = _runs.get()
     if (
         runs is not None
-        and isinstance(test_run_id, str)
-        and test_run_id.isascii()
-        and test_run_id.isdecimal()
+        and _valid_run(test_run_id)
         and isinstance(structured_content, dict)
         and "$prefab" in structured_content
     ):

@@ -1394,6 +1394,70 @@ def _register_routes(app: FastAPI) -> None:
 
         return _task_to_snapshot_payload(task)
 
+    @app.get("/api/threads/{thread_id}/tasks/{task_id}/dashboards/{index}", tags=["tasks"])
+    async def task_dashboard(
+        thread_id: str, task_id: UUID, index: int, request: Request, response: Response,
+    ) -> dict:
+        """Rebuild an inline view from the completed task's saved-run reference."""
+        from services.helpers.dashboard_refs import referenced_run
+        from services.mcp_client import resolve_gateway_url
+        from services.mcp_tool_registry import (
+            PERFVIZ_DASHBOARD_TOOL, execution_tool_grants, request_gateway_result,
+        )
+        from utils.config_loader import load_agent_config
+
+        missing = HTTPException(status_code=404, detail="Dashboard not found")
+        thread = await thread_store.get_thread(thread_id)
+        if thread is None:
+            raise missing
+        _require_thread_owner(thread, request)
+        task = await task_store.get_task(task_id)
+        if (
+            task is None or task.thread_id != thread_id
+            or task.agent_name != "execution-agent" or task.status != "completed"
+            or not isinstance(task.payload, dict) or task.payload.get("caller_surface") != "web_ui"
+        ):
+            raise missing
+        session = await session_store.get_session(task.session_id)
+        if session is None or session.source != "web_ui":
+            raise missing
+        auth.requires_owner(
+            resource_owner=session.user_id,
+            requesting_user=getattr(request.state, "user_id", None),
+            resource_kind="task",
+        )
+        run = referenced_run(task.result, index)
+        if (
+            run is None or not agents_config.is_agent_enabled(task.agent_name, FRAMEWORK_DIR)
+            or PERFVIZ_DASHBOARD_TOOL not in execution_tool_grants(load_agent_config(task.agent_name))
+        ):
+            raise missing
+
+        try:
+            _, result = await asyncio.wait_for(
+                request_gateway_result(
+                    PERFVIZ_DASHBOARD_TOOL, resolve_gateway_url(), {"test_run_id": run},
+                    task_id=str(task_id),
+                ),
+                timeout=60,
+            )
+        except TimeoutError:
+            raise HTTPException(status_code=504, detail="Dashboard request timed out") from None
+        except Exception as exc:
+            log.warning("Dashboard request failed for task %s (%s)", task_id, type(exc).__name__)
+            raise HTTPException(status_code=502, detail="Dashboard unavailable") from None
+
+        app_data = result.structured_content
+        if (
+            result.is_error or not isinstance(app_data, dict)
+            or not isinstance(app_data.get("$prefab"), dict)
+            or not isinstance(app_data.get("view"), dict)
+            or not isinstance(app_data["view"].get("type"), str)
+        ):
+            raise HTTPException(status_code=502, detail="Dashboard unavailable")
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"kind": "performance", "test_run_id": run, "app": app_data}
+
     # -- Internal delegation ----------------------------------------
     # Specialist delegation for Web UI-originated requests. Uses the
     # CopilotKit thread_id directly (no external thread resolution),

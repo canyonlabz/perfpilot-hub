@@ -92,6 +92,16 @@ export interface TaskSnapshot {
   completed_at: string | null;
 }
 
+export interface PerformanceDashboard {
+  kind: "performance";
+  test_run_id: string;
+  app: {
+    $prefab: Record<string, unknown>;
+    view: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+}
+
 export interface TaskEvent {
   task_id: string;
   session_id: string | null;

@@ -187,31 +187,40 @@ def _is_stateful(tool_name: str) -> bool:
 # Tool wrapper factories (proper closure capture, no default-arg hack)
 # ---------------------------------------------------------------------------
 
-async def _call_gateway_tool(
+async def request_gateway_result(
     tool_name: str,
     gateway_url: str,
     kwargs: dict[str, Any],
-) -> str:
-    """One gateway round-trip with Web-UI JWT headers when present."""
+    *,
+    task_id: str | None,
+) -> tuple[dict[str, Any], Any]:
+    """Return dispatched arguments and the raw result before AG2 text conversion."""
     from fastmcp import Client
     from fastmcp.client.transports import StreamableHttpTransport
 
     from services.mcp_client import (
         prepare_mcp_call,
         resolve_mcp_http_headers,
-        task_id_from_tool_args,
     )
 
-    task_id = task_id_from_tool_args(kwargs)
     dispatch_args = await prepare_mcp_call(tool_name, kwargs, task_id=task_id)
     headers = await resolve_mcp_http_headers(task_id=task_id)
-    if headers:
-        transport = StreamableHttpTransport(url=gateway_url, headers=headers)
-        async with Client(transport) as c:
-            result = await c.call_tool(tool_name, dispatch_args)
-    else:
-        async with Client(gateway_url) as c:
-            result = await c.call_tool(tool_name, dispatch_args)
+    transport = StreamableHttpTransport(url=gateway_url, headers=headers) if headers else gateway_url
+    async with Client(transport) as c:
+        return dispatch_args, await c.call_tool(tool_name, dispatch_args)
+
+
+async def _call_gateway_tool(
+    tool_name: str,
+    gateway_url: str,
+    kwargs: dict[str, Any],
+) -> str:
+    """One gateway round-trip with Web-UI JWT headers when present."""
+    from services.mcp_client import task_id_from_tool_args
+
+    dispatch_args, result = await request_gateway_result(
+        tool_name, gateway_url, kwargs, task_id=task_id_from_tool_args(kwargs)
+    )
     # The AG2 tool result is text. Keep the Prefab component tree out of model context.
     if tool_name == PERFVIZ_DASHBOARD_TOOL and not result.is_error:
         from services.helpers.dashboard_refs import record_dashboard
