@@ -27,3 +27,4 @@ mcp_urls:
   confluence: ""
   perfmemory: ""
   github: ""
+  perfviz: ""  # PERFVIZ_ENABLED=false overrides both YAML and MCP_URL_PERFVIZ.

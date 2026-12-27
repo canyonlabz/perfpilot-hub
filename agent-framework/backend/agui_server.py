@@ -70,6 +70,7 @@ from utils import (
     auth,
 )
 from services import settings_catalog, task_executor, user_identity
+from services.helpers.dashboard_refs import begin_dashboard_turn, end_dashboard_turn
 from services.resolvers import project_catalog
 from stores import (
     conversation_store,
@@ -367,7 +368,10 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                     rows = await conversation_store.list_for_thread(
                         thread_id, limit=200, ascending=True,
                     )
-                    prior_history_ag_ui = [_db_row_to_ag_ui_message(r) for r in rows]
+                    # Browser receipts are advisory. Match only stored links in this
+                    # owner's thread and never interpolate header text into prompts.
+                    rendered = set(request.headers.get("X-PerfPilot-Dashboards", "")[:512].split(","))
+                    prior_history_ag_ui = [_db_row_to_ag_ui_message(r, rendered) for r in rows]
                     prior_history_ag_ui = [m for m in prior_history_ag_ui if m is not None]
                 except Exception:
                     log.exception(
@@ -653,6 +657,8 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                 # Replacing messages from conversation_messages is still what
                 # this turn sees. Observers passed here are added to the
                 # harness observers.
+                dashboards: list[dict] = []
+                turn_token = begin_dashboard_turn(thread_id, dashboards)
                 try:
                     async for chunk in stream.dispatch(
                         modified,
@@ -686,7 +692,10 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                                 thread_id,
                                 agent_name="orchestrator",
                                 role="assistant",
-                                content={"text": full_text, "source": "copilotkit"},
+                                content={
+                                    "text": full_text, "source": "copilotkit",
+                                    **({"dashboards": list(dashboards)} if dashboards else {}),
+                                },
                             )
                             await thread_store.touch_thread(thread_id)
                         except Exception:
@@ -695,6 +704,7 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
                                 thread_id,
                             )
                 finally:
+                    end_dashboard_turn(turn_token)
                     # Flush durable event history before closing the stream,
                     # while its retained history is still readable. flush()
                     # logs/swallows its own errors; guard anyway so a surprise
@@ -728,7 +738,7 @@ def _build_history_aware_copilotkit_endpoint(stream_cls: Any) -> Any:
     return HistoryAwareCopilotKitEndpoint
 
 
-def _db_row_to_ag_ui_message(row: Any) -> Any:
+def _db_row_to_ag_ui_message(row: Any, rendered: set[str] | None = None) -> Any:
     """Convert a `conversation_messages` row to an AG-UI message instance.
 
     Returns None for malformed rows (unknown role / unrenderable content)
@@ -739,6 +749,13 @@ def _db_row_to_ag_ui_message(row: Any) -> Any:
     role = getattr(row, "role", None)
     content = getattr(row, "content", None)
     text = _coerce_text_from_db_content(content)
+    if role == "assistant" and rendered and isinstance(content, dict):
+        links = content.get("dashboards")
+        if isinstance(links, list) and links and all(
+            isinstance(link, dict) and f"{link.get('task_id')}:{link.get('index')}" in rendered
+            for link in links
+        ):
+            text += "\n[Web-UI reported rendering the inline dashboard for this reply.]"
     msg_id = f"db-{getattr(row, 'id', '')}"
     try:
         if role == "user":
@@ -946,6 +963,17 @@ def _apply_user_cookie(response: Response, user_id: str) -> None:
 # =============================================================================
 
 def _register_routes(app: FastAPI) -> None:
+    @app.get("/api/dashboards/renderer", tags=["tasks"])
+    def dashboard_renderer() -> Response:
+        """Static offline assets only. Task data is loaded via the owner-checked route."""
+        from prefab_ui.renderer import get_renderer_head
+
+        return Response(
+            get_renderer_head(mode="bundled"),
+            media_type="text/plain",
+            headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+        )
+
     @app.get("/health", tags=["meta"])
     async def health() -> dict:
         return {"status": "ok", "service": "agui", "version": SERVER_VERSION}
@@ -1393,6 +1421,70 @@ def _register_routes(app: FastAPI) -> None:
         )
 
         return _task_to_snapshot_payload(task)
+
+    @app.get("/api/threads/{thread_id}/tasks/{task_id}/dashboards/{index}", tags=["tasks"])
+    async def task_dashboard(
+        thread_id: str, task_id: UUID, index: int, request: Request, response: Response,
+    ) -> dict:
+        """Rebuild an inline view from the completed task's saved-run reference."""
+        from services.helpers.dashboard_refs import referenced_run
+        from services.mcp_client import resolve_gateway_url
+        from services.mcp_tool_registry import (
+            PERFVIZ_DASHBOARD_TOOL, execution_tool_grants, request_gateway_result,
+        )
+        from utils.config_loader import load_agent_config
+
+        missing = HTTPException(status_code=404, detail="Dashboard not found")
+        thread = await thread_store.get_thread(thread_id)
+        if thread is None:
+            raise missing
+        _require_thread_owner(thread, request)
+        task = await task_store.get_task(task_id)
+        if (
+            task is None or task.thread_id != thread_id
+            or task.agent_name != "execution-agent" or task.status != "completed"
+            or not isinstance(task.payload, dict) or task.payload.get("caller_surface") != "web_ui"
+        ):
+            raise missing
+        session = await session_store.get_session(task.session_id)
+        if session is None or session.source != "web_ui":
+            raise missing
+        auth.requires_owner(
+            resource_owner=session.user_id,
+            requesting_user=getattr(request.state, "user_id", None),
+            resource_kind="task",
+        )
+        run = referenced_run(task.result, index)
+        if (
+            run is None or not agents_config.is_agent_enabled(task.agent_name, FRAMEWORK_DIR)
+            or PERFVIZ_DASHBOARD_TOOL not in execution_tool_grants(load_agent_config(task.agent_name))
+        ):
+            raise missing
+
+        try:
+            _, result = await asyncio.wait_for(
+                request_gateway_result(
+                    PERFVIZ_DASHBOARD_TOOL, resolve_gateway_url(), {"test_run_id": run},
+                    task_id=str(task_id),
+                ),
+                timeout=60,
+            )
+        except TimeoutError:
+            raise HTTPException(status_code=504, detail="Dashboard request timed out") from None
+        except Exception as exc:
+            log.warning("Dashboard request failed for task %s (%s)", task_id, type(exc).__name__)
+            raise HTTPException(status_code=502, detail="Dashboard unavailable") from None
+
+        app_data = result.structured_content
+        if (
+            result.is_error or not isinstance(app_data, dict)
+            or not isinstance(app_data.get("$prefab"), dict)
+            or not isinstance(app_data.get("view"), dict)
+            or not isinstance(app_data["view"].get("type"), str)
+        ):
+            raise HTTPException(status_code=502, detail="Dashboard unavailable")
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"kind": "performance", "test_run_id": run, "app": app_data}
 
     # -- Internal delegation ----------------------------------------
     # Specialist delegation for Web UI-originated requests. Uses the

@@ -1,6 +1,6 @@
 # 🛠️ PerfPilot Development Workflow
 
-Last updated: October 25, 2026
+Last updated: December 21, 2026
 
 ## 🎯 Purpose
 
@@ -48,6 +48,10 @@ For documentation-only changes, verify the claims being edited. Do not research
 unrelated technologies or introduce unnecessary environment-remediation work.
 
 ## 3. 🐍 Python module organization
+
+For MCP servers, keep the entrypoint as the only Python file at the server
+root. Follow the [MCP server layout](mcp-servers/README.md) when placing
+services, utilities, feature packages, and tests.
 
 Before adding a function or class, search for equivalent behavior and identify
 its owning component. Reuse existing implementations when the responsibilities

@@ -46,8 +46,10 @@ async def test_copilotkit_observer_calls_the_web_drain() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("with_dashboard", [False, True])
 async def test_copilotkit_request_builds_and_closes_one_orchestrator(
     monkeypatch: pytest.MonkeyPatch,
+    with_dashboard: bool,
 ) -> None:
     import agui_server
     from services.helpers.webui_resolve import WebUIResolveResult
@@ -67,6 +69,17 @@ async def test_copilotkit_request_builds_and_closes_one_orchestrator(
         async def dispatch(self, incoming: Any, **kwargs: Any):
             self.incoming = incoming
             self.kwargs = kwargs
+            if with_dashboard:
+                from agents.orchestrator.tools.wait_for_specialist import _envelope
+                row = {
+                    "task_id": "00000000-0000-0000-0000-000000000001",
+                    "thread_id": "thread-1", "agent_name": "execution-agent",
+                    "status": "completed",
+                    "result": {"dashboard_refs": [{"kind": "performance", "test_run_id": "123"}]},
+                }
+                _envelope({**row, "thread_id": "other", "task_id": "unrelated"})
+                _envelope(row)
+                _envelope(row)
             yield 'data: {"type": "TEXT_MESSAGE_CONTENT", "delta": "ok"}\n\n'
 
         async def aclose(self) -> None:
@@ -158,6 +171,30 @@ async def test_copilotkit_request_builds_and_closes_one_orchestrator(
     assert "user" in roles
     assert any(getattr(message, "content", None) == "hello" for message in stream.incoming.messages)
     assert chunks
+    content = agui_server.conversation_store.append_message.await_args.kwargs["content"]
+    assert content["text"] == "ok"
+    assert agui_server._coerce_text_from_db_content(content) == "ok"
+    if with_dashboard:
+        assert content["dashboards"] == [
+            {"task_id": "00000000-0000-0000-0000-000000000001", "index": 0}
+        ]
+    else:
+        assert "dashboards" not in content
+
+
+def test_render_receipt_only_marks_the_matching_assistant_reply():
+    import agui_server
+
+    row = SimpleNamespace(role="assistant", id="m1", content={
+        "text": "600 samples", "dashboards": [{"task_id": "task-one", "index": 0}],
+    })
+    convert = agui_server._db_row_to_ag_ui_message
+    assert convert(row, {"task-two:0", "task-one:1"}).content == "600 samples"
+    confirmed = convert(row, {"task-one:0", "untrusted"}).content
+    assert "reported rendering" in confirmed and "untrusted" not in confirmed
+    assert convert(row).content == "600 samples"
+    row.role = "user"
+    assert convert(row, {"task-one:0"}).content == "600 samples"
 
 
 @pytest.mark.asyncio

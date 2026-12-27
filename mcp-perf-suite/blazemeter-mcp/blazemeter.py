@@ -435,7 +435,7 @@ async def create_test(
 async def upload_test_files(
     test_id: str,
     paths: list,
-    ctx: Context = None,
+    ctx: Optional[Context] = None,
 ) -> dict:
     """Attach one or more local files to an existing BlazeMeter test.
 

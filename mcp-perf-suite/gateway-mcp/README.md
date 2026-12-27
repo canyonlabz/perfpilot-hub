@@ -27,12 +27,14 @@ proxied through the gateway with full isolation.
 │  gateway-mcp/gateway.py               port 8125 (http)  │
 │  FastMCP("perfpilot-hub")                               │
 ├─────────────────────────────────────────────────────────┤
-│  8 servers mounted via create_proxy():                  │
+│  Up to 9 servers via create_proxy():                    │
 │                                                         │
-│  ⚡ jmeter       │ 🔥 blazemeter  │ 📊 datadog         │
-│  🔬 perfanalysis │ 📝 perfreport  │ 📚 confluence      │
-│  🧠 perfmemory   │ 🐙 github                           │
+│  ⚡ jmeter       │ 🔥 blazemeter  │ 📊 datadog        │
+│  🔬 perfanalysis │ 📝 perfreport  │ 📚 confluence     │
+│  🧠 perfmemory   │ 🐙 github      │ 📊 perfviz        │
 └─────────────────────────────────────────────────────────┘
+
+Aspire supplies `MCP_URL_PERFVIZ` by default. Setting `PERFVIZ_ENABLED=false` skips this mount even when `mcp_urls.perfviz` contains a URL. The Gateway exposes `perfviz_show_test_run_dashboard` with a string `test_run_id` and a namespaced `ui://perfviz/` renderer.
 
 Not gateway-mounted (require browser-based auth):
   💬 msteams   │ 📁 sharepoint
@@ -47,7 +49,7 @@ HTTP endpoint.
 ## 📋 Prerequisites
 
 - ✅ Python 3.12+
-- ✅ All 8 gateway-mounted MCP servers set up with their own `.venv` and dependencies installed
+- ✅ All configured remote MCP servers set up with their own `.venv` and dependencies installed
 - ✅ FastMCP v3.4.x+ installed in the gateway venv
 
 ---
@@ -152,7 +154,9 @@ servers:
 
 ## 🏷️ Namespace Mapping
 
-All tools are namespaced with their server prefix:
+All tools are namespaced with their server prefix. Resource URIs, including
+MCP App UI resources advertised in tool metadata, receive the same namespace
+path segment so a client can read the URI returned by `tools/list`:
 
 | Server | Namespace | Example Tool |
 |--------|-----------|--------------|

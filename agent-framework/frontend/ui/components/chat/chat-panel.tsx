@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useState,
   useEffect,
   useLayoutEffect,
@@ -16,10 +17,12 @@ import { fetchMessages } from "@/lib/api";
 import type { Message as DbMessage } from "@/lib/types";
 import { useSpecialistProgress } from "@/lib/useSpecialistProgress";
 import { SpecialistProgressList } from "./specialist-progress";
+import { InlineDashboard, type DashboardLink } from "./inline-dashboard";
 import { ArrowUp, Check, Mic, Plus, Square } from "lucide-react";
 
 interface ChatPanelProps {
   threadId: string | null;
+  onRendered: (key: string) => void;
 }
 
 function extractText(content: string | Record<string, unknown>): string {
@@ -42,8 +45,20 @@ function extractLiveContent(content: unknown): string {
 
 interface HistoryMessage {
   id: string;
+  threadId: string;
   role: "user" | "assistant";
   content: string;
+  dashboards: DashboardLink[];
+}
+
+function dashboardLinks(message: DbMessage): DashboardLink[] {
+  if (message.role !== "assistant" || message.agent_name !== "orchestrator" ||
+      typeof message.content !== "object" || !message.content) return [];
+  const links = message.content.dashboards;
+  if (!Array.isArray(links)) return [];
+  return links.filter((link): link is DashboardLink =>
+    typeof link?.task_id === "string" && /^[0-9a-f-]{36}$/i.test(link.task_id) &&
+    Number.isSafeInteger(link.index) && link.index >= 0);
 }
 
 // Map a /api/threads/{id}/messages payload into renderable history rows.
@@ -54,8 +69,10 @@ function mapDbMessages(data: { messages?: DbMessage[] }): HistoryMessage[] {
     .filter((m: DbMessage) => m.role === "user" || m.role === "assistant")
     .map((m: DbMessage) => ({
       id: String(m.id),
+      threadId: m.thread_id,
       role: m.role as "user" | "assistant",
       content: extractText(m.content),
+      dashboards: dashboardLinks(m),
     }))
     .filter((m: HistoryMessage) => m.content.length > 0);
 }
@@ -129,7 +146,7 @@ function ToolCallBubble({ name, args }: { name: string; args?: Record<string, un
   );
 }
 
-export function ChatPanel({ threadId }: ChatPanelProps) {
+export function ChatPanel({ threadId, onRendered }: ChatPanelProps) {
   const {
     visibleMessages = [],
     appendMessage,
@@ -160,24 +177,26 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
     setHistoryMessages([]);
     if (!threadId) return;
 
+    let active = true;
     async function load() {
       try {
         const data = await fetchMessages(threadId!);
-        setHistoryMessages(mapDbMessages(data));
+        if (active) setHistoryMessages(mapDbMessages(data));
       } catch (err) {
         console.error("Failed to load thread history:", err);
       } finally {
-        setHistoryLoaded(true);
+        if (active) setHistoryLoaded(true);
       }
     }
     load();
+    return () => { active = false; };
   }, [threadId]);
 
   // When streaming finishes, reload DB history to capture the new exchange
   useEffect(() => {
     if (prevLoadingRef.current && !isLoading && threadId) {
       fetchMessages(threadId).then((data) => {
-        setHistoryMessages(mapDbMessages(data));
+        if (threadIdRef.current === threadId) setHistoryMessages(mapDbMessages(data));
       });
     }
     prevLoadingRef.current = isLoading;
@@ -289,12 +308,14 @@ export function ChatPanel({ threadId }: ChatPanelProps) {
           </div>
         )}
 
-        {historyMessages.map((msg) => (
-          <MessageBubble
-            key={`db-${msg.id}`}
-            role={msg.role}
-            content={msg.content}
-          />
+        {historyMessages.map((msg) => msg.threadId === threadId && (
+          <Fragment key={`db-${threadId}-${msg.id}`}>
+            <MessageBubble role={msg.role} content={msg.content} />
+            {msg.dashboards.map(({ task_id, index }) => (
+              <InlineDashboard key={`${task_id}-${index}`} threadId={threadId}
+                task_id={task_id} index={index} onRendered={onRendered} />
+            ))}
+          </Fragment>
         ))}
 
         {liveMessages.map((msg) => {

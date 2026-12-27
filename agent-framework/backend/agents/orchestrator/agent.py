@@ -410,6 +410,7 @@ async def _standalone_get_task(task_id: UUID) -> Optional[dict]:
             "agent_name": row["agent_name"],
             "status": row["status"],
             "test_run_id": row["test_run_id"],
+            "thread_id": row["thread_id"],
             "result": result_val,
             "error": error_val,
             "submitted_at": row["submitted_at"].isoformat() if row["submitted_at"] else None,
@@ -470,8 +471,9 @@ def _register_tools(agent: Any) -> None:
         name="list_available_specialists",
         description=(
             "List PerfPilot specialist agents currently enabled in agents.yaml. "
-            "Returns an array of {name, description, status, mcp_namespaces, url} "
-            "objects. Excludes the orchestrator itself. Use before delegate_to_specialist "
+            "Returns specialist descriptions, status, URL, mcp_namespaces and "
+            "mcp_tool_grants (individual permissions, subject to live availability). "
+            "Excludes the orchestrator itself. Use before delegate_to_specialist "
             "to confirm the target is enabled, or to answer 'what can you do?' user questions."
         ),
     )(list_available_specialists))
@@ -545,6 +547,7 @@ def list_available_specialists() -> str:
             "tags": [...],  # metadata.tags
             "url": "/agents/execution-agent",
             "mcp_namespaces": ["blazemeter_*"],
+            "mcp_tool_grants": ["perfviz_show_test_run_dashboard"],
         }
 
     Sources:
@@ -584,7 +587,7 @@ def list_available_specialists() -> str:
             continue
         try:
             card = _safe_read_agent_card(agent_folder)
-            mcp_namespaces = _read_mcp_namespaces(agent_folder)
+            mcp_namespaces, grants = _read_mcp_permissions(agent_folder)
         except Exception:
             log.exception(
                 "list_available_specialists: failed to read card for %s; skipping",
@@ -600,6 +603,7 @@ def list_available_specialists() -> str:
                 "tags": _card_tags(card),
                 "url": card.get("url", f"/agents/{name}"),
                 "mcp_namespaces": mcp_namespaces,
+                "mcp_tool_grants": grants,
             }
         )
     return json.dumps(specialists, indent=2)
@@ -630,26 +634,29 @@ def _card_tags(card: dict) -> list[str]:
     return card_tags(card)
 
 
-def _read_mcp_namespaces(agent_folder: Path) -> list[str]:
-    """Return the agent's `mcp_tools` allowlist from its per-agent config.
+def _read_mcp_permissions(agent_folder: Path) -> tuple[list[str], list[str]]:
+    """Return namespace permissions and exact tool grants separately.
 
     Delegates YAML loading to ``config_loader.load_agent_config()`` which
     handles candidate resolution, utf-8-sig encoding, caching, and error
     handling centrally.
 
-    Returns an empty list when the block is absent, commented out, or
-    the agent has no per-agent config file at all (legitimate for early
-    scaffolds).
+    The Execution Agent also supports older configs without an exact allowlist.
     """
     from utils.config_loader import load_agent_config
 
     parsed = load_agent_config(agent_folder.name)
+    grants = []
+    if agent_folder.name == "execution-agent":
+        from services.mcp_tool_registry import execution_tool_grants
+
+        grants = execution_tool_grants(parsed)
     raw = parsed.get("mcp_tools")
     if isinstance(raw, dict):
         raw = raw.get("allowed_namespaces", [])
-    if not raw or not isinstance(raw, list):
-        return []
-    return [str(entry) for entry in raw if isinstance(entry, (str, int))]
+    if not isinstance(raw, list):
+        return [], grants
+    return [str(entry) for entry in raw if isinstance(entry, (str, int))], grants
 
 
 # =============================================================================

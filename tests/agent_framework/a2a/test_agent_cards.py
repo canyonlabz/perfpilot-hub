@@ -114,3 +114,33 @@ def test_list_available_specialists_uses_metadata_display_name() -> None:
     assert by_name["script-agent"]["display_name"] == "PerfPilot Script Agent"
     assert by_name["notifications-agent"]["status"] == "in_development"
     assert "script" in by_name["script-agent"]["tags"]
+
+
+def test_orchestrator_can_discover_saved_dashboard_owner() -> None:
+    """Describe the optional dashboard without granting a full MCP namespace."""
+    from agents.orchestrator.agent import list_available_specialists
+
+    catalog = json.loads(list_available_specialists())
+    owners = [entry for entry in catalog if "perfviz" in entry["tags"]]
+    assert [entry["name"] for entry in owners] == ["execution-agent"]
+    owner = owners[0]
+    assert "optional PerfViz" in owner["description"]
+    assert "dashboard" in owner["description"]
+    assert "perfviz" not in owner["mcp_namespaces"]
+
+
+def test_dashboard_grant_discovery_matches_execution_policy(monkeypatch) -> None:
+    from agents.orchestrator.agent import list_available_specialists
+    from utils import config_loader
+
+    dashboard = "perfviz_show_test_run_dashboard"
+    for block, expected in [
+        ({}, [dashboard]),
+        ({"allowed_tools": []}, []),
+        ({"allowed_tools": [dashboard, "perfviz_other"]}, [dashboard]),
+    ]:
+        monkeypatch.setattr(config_loader, "load_agent_config", lambda name: {"mcp_tools": block})
+        catalog = json.loads(list_available_specialists())
+        grants = {row["name"]: row["mcp_tool_grants"] for row in catalog}
+        assert grants.pop("execution-agent") == expected
+        assert not any(grants.values())

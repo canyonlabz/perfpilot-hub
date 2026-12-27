@@ -136,3 +136,25 @@ async def test_completion_push_includes_the_confluence_reply(
     assert "reporting-agent" in text
     assert _CONFLUENCE_REPLY in text
     assert saved[0]["content"]["source"] == "task_executor_callback"
+    assert "dashboards" not in saved[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_background_dashboard_is_attached_to_completion(monkeypatch):
+    from unittest.mock import AsyncMock
+    from stores import conversation_store, thread_store
+
+    task = _reporting_task()
+    task.agent_name = "execution-agent"
+    task.status = "completed"
+    task.result = {
+        "reply_text": "600 samples",
+        "dashboard_refs": [{"kind": "performance", "test_run_id": "123"}],
+    }
+    append = AsyncMock()
+    monkeypatch.setattr(conversation_store, "append_message", append)
+    monkeypatch.setattr(thread_store, "touch_thread", AsyncMock())
+    await task_executor._inject_completion_message(task)
+    content = append.await_args.kwargs["content"]
+    assert "600 samples" in content["text"]
+    assert content["dashboards"] == [{"task_id": str(task.task_id), "index": 0}]

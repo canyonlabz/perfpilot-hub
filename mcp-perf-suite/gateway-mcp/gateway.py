@@ -1,7 +1,7 @@
 """
 PerfPilot Hub — MCP Gateway for Performance Testing
 
-Aggregates the 8 gateway-mounted MCP servers behind a single FastMCP
+Aggregates configured MCP servers behind a single FastMCP
 endpoint. Each remote MCP is mounted over streamable-HTTP transport
 using ``fastmcp.server.create_proxy(url)``; the parent gateway then
 serves the aggregated tool catalog to any MCP client.
@@ -28,10 +28,11 @@ from fastmcp import FastMCP
 from fastmcp.server import create_proxy
 
 from utils.config import load_config
+from utils.tool_namespace import UiResourceNamespace
 
 log = logging.getLogger(__name__)
 
-# The 8 gateway-mounted MCPs, in canonical order. Namespace is the tool
+# Gateway-mounted MCPs, in canonical order. Namespace is the tool
 # prefix exposed by the aggregator; env_var is the override; default_key
 # looks up the fallback URL in ``config["mcp_urls"]``.
 _MCP_MOUNTS = (
@@ -43,6 +44,7 @@ _MCP_MOUNTS = (
     ("confluence",   "MCP_URL_CONFLUENCE"),
     ("perfmemory",   "MCP_URL_PERFMEMORY"),
     ("github",       "MCP_URL_GITHUB"),
+    ("perfviz",      "MCP_URL_PERFVIZ"),
 )
 
 config = load_config()
@@ -57,6 +59,12 @@ def _resolve_url(namespace: str, env_var: str) -> str:
 
     Precedence: environment variable > config file > empty string.
     """
+    if namespace == "perfviz":
+        enabled = os.getenv("PERFVIZ_ENABLED", "true").strip().lower()
+        if enabled not in ("true", "false"):
+            raise ValueError("PERFVIZ_ENABLED must be true or false")
+        if enabled == "false":
+            return ""
     url = os.environ.get(env_var, "").strip()
     if url:
         return url
@@ -72,7 +80,12 @@ def _mount_remotes() -> None:
             log.info("gateway: skipping %s (no URL configured)", namespace)
             continue
         try:
-            gateway.mount(create_proxy(url), namespace=namespace)
+            proxy = create_proxy(url)
+            # FastMCP namespaces listed resources, but not tool UI metadata.
+            # Project each mount's advertised UI URI with that mount's namespace
+            # so a host can read the same address resources/list returns.
+            proxy.add_transform(UiResourceNamespace(namespace))
+            gateway.mount(proxy, namespace=namespace)
             log.info("gateway: mounted %s -> %s", namespace, url)
             mounted += 1
         except Exception as exc:  # pragma: no cover - defensive

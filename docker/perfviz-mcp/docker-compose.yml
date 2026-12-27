@@ -1,0 +1,6 @@
+# Standalone diagnostics. Run docker compose up --build -d from this folder.
+services:
+  perfpilot-mcp-perfviz:
+    extends:
+      file: compose.service.yaml
+      service: perfviz-${PERFVIZ_ENABLED:-true}

@@ -7,6 +7,7 @@ import type {
   RunSummary,
   RunDetail,
   TasksResponse,
+  PerformanceDashboard,
   HitlApproval,
   HitlTaskResponse,
 } from "./types";
@@ -142,6 +143,28 @@ export async function fetchTasksForThread(
   const res = await fetch(`/api/tasks?${params}`);
   if (!res.ok) throw new Error(`Failed to fetch tasks: ${res.status}`);
   return res.json();
+}
+
+/** Resolve an index in a completed task's dashboard_refs, never a free-form run ID. */
+export async function fetchTaskDashboard(
+  threadId: string,
+  taskId: string,
+  index: number,
+  signal?: AbortSignal,
+): Promise<PerformanceDashboard> {
+  if (!Number.isSafeInteger(index) || index < 0) throw new Error("Invalid dashboard index");
+  const path = `/api/threads/${encodeURIComponent(threadId)}/tasks/${encodeURIComponent(taskId)}/dashboards/${index}`;
+  const res = await fetch(path, { cache: "no-store", signal });
+  if (!res.ok) throw new Error(`Dashboard unavailable: ${res.status}`);
+  const data = await res.json();
+  if (
+    data?.kind !== "performance" ||
+    typeof data.test_run_id !== "string" || !/^[0-9]+$/.test(data.test_run_id) ||
+    !data.app?.$prefab || !data.app.view || typeof data.app.view.type !== "string"
+  ) {
+    throw new Error("Invalid dashboard response");
+  }
+  return data;
 }
 
 // --- Runs / Tasks API ---

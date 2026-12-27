@@ -3,7 +3,8 @@ name: route-test-pipeline
 description: >-
   Load when a request needs one or more performance-testing stages
   delegated: create or provision a script, start or retest a test, wait
-  for a run, collect and review results, collect Datadog data, analyze,
+  for a run, collect and review results, show a saved PerfViz dashboard,
+  collect Datadog data, analyze,
   draft, revise, or publish a report, or compare runs. Covers any slice
   of the performance testing lifecycle as well as a full end-to-end run. 
   Not for a capability question or a single status check.
@@ -33,6 +34,7 @@ start at any stage.
 | Start test | `execution-agent` | `tool: start_performance_test` | BlazeMeter `test_id` |
 | Wait for run | `execution-agent` | `tool: wait_for_completion` | `run_id` from the start result |
 | Collect and review results | `execution-agent` | Plain language, no `tool` field | `test_run_id` |
+| Show a saved PerfViz dashboard | `execution-agent` | Plain language, no `tool` field | Numeric BlazeMeter `test_run_id` |
 | Collect Datadog data | `monitoring-agent` | Plain language | `test_run_id`, `environment`, `start_time`, `end_time` |
 | Analyze | `analysis-agent` | Plain language | `test_run_id`; `environment` when Datadog data was collected |
 | Draft report | `reporting-agent` | Plain language | `test_run_id` |
@@ -41,6 +43,11 @@ start at any stage.
 
 Collect and review goes in plain language so the execution-agent
 collects the artifacts and returns its post-test review in one task.
+
+A dashboard uses existing results. For a dashboard-only request, skip
+collection and all other stages. If the user explicitly requests extraction
+and a dashboard together, delegate the dashboard after extraction succeeds.
+Return the specialist's summary and any missing-file or availability message.
 
 Wait for run is a blocking request: pass `timeout_seconds: 600` in its
 `args`. The tool's own default of 300 seconds is only enough for a short

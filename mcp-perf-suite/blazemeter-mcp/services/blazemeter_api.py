@@ -7,6 +7,7 @@ import zipfile
 import shutil
 import json
 import csv
+import logging
 from datetime import datetime
 from typing import Dict, Any, List, Union
 from dotenv import load_dotenv
@@ -44,7 +45,7 @@ CA_BUNDLE = os.getenv("REQUESTS_CA_BUNDLE") or os.getenv("SSL_CERT_FILE")
 # Helper Functions
 # ===============================================
 
-async def get_headers(extra: dict = None):
+async def get_headers(extra: dict | None = None):
     from utils.credential_resolver import (
         CredentialResolveError,
         resolve_user_fields,
@@ -244,7 +245,20 @@ async def get_test_status(run_id: str, ctx: Context) -> dict:
             "has_error": True
         }
 
-async def get_results_summary(run_id: str, ctx: Context) -> str:
+def _summary_failure(
+    code: str, message: str, *, http_status: int | None = None, retryable: bool = False
+) -> Dict[str, Any]:
+    """Keep raw exceptions, URLs and credentials out of both MCP content channels."""
+    logging.getLogger(__name__).warning(
+        "blazemeter.summary.failed", extra={"error_code": code, "http_status": http_status}
+    )
+    failure = {"status": "failed", "error": message, "error_code": code, "retryable": retryable}
+    if http_status is not None:
+        failure["http_status"] = http_status
+    return failure
+
+
+async def get_results_summary(run_id: str, ctx: Context) -> Dict[str, Any]:
     """
     Fetch and format a summary report for the BlazeMeter test run, merging
     fields from both 'master' details and 'summary statistics' endpoints.
@@ -255,7 +269,8 @@ async def get_results_summary(run_id: str, ctx: Context) -> str:
         ctx (Context, optional): FastMCP workflow context for caching or chaining summary.
 
     Returns:
-        A pretty-printed, human-friendly test summary, or error details if retrieval fails.
+        A summary dict with run metadata, KPIs, response times, config, and
+        session IDs. On retrieval failure, a dict with an ``error`` field.
         Writes test_config.json for downstream analysis. Updates context with summary if present.
     """
 
@@ -270,13 +285,17 @@ async def get_results_summary(run_id: str, ctx: Context) -> str:
         async with httpx.AsyncClient(verify=verify_ssl, timeout=HTTP_TIMEOUT_SECONDS) as client:
             # 1. Fetch main test run (master) info
             master_url = f"{BLAZEMETER_API_BASE}/masters/{run_id}"
-            master_resp = await client.get(master_url, headers=await get_headers(), timeout=30.0)
+            try:
+                headers = await get_headers()
+            except Exception:
+                return _summary_failure("CREDENTIAL_LOOKUP_FAILED", "Could not resolve BlazeMeter credentials.")
+            master_resp = await client.get(master_url, headers=headers, timeout=30.0)
             master_resp.raise_for_status()
             master = master_resp.json().get("result", {})
 
             # 2. Fetch summary statistics (aggregated metrics per run)
             summary_url = f"{BLAZEMETER_API_BASE}/masters/{run_id}/reports/default/summary"
-            summary_resp = await client.get(summary_url, headers=await get_headers(), timeout=30.0)
+            summary_resp = await client.get(summary_url, headers=headers, timeout=30.0)
             summary_resp.raise_for_status()
             summary_data = summary_resp.json().get("result", {})
 
@@ -285,12 +304,24 @@ async def get_results_summary(run_id: str, ctx: Context) -> str:
             summary = summary_list[0] if summary_list else {}
 
     except httpx.HTTPStatusError as he:
-        return f"❗ Error: BlazeMeter API request failed ({he.response.status_code})\nDetails: {he}"
-    except Exception as e:
-        return f"❗ Error: Could not fetch summary for run {run_id}.\nDetails: {e}"
+        status = he.response.status_code
+        code, reason = {
+            401: ("AUTHENTICATION_FAILED", "BlazeMeter authentication failed"),
+            403: ("ACCESS_DENIED", "BlazeMeter denied access to the test run"),
+            404: ("RUN_NOT_FOUND", "BlazeMeter run or report was not found"),
+            429: ("RATE_LIMITED", "BlazeMeter rate limit reached"),
+        }.get(status, ("SERVICE_UNAVAILABLE", "BlazeMeter service unavailable")
+              if 500 <= status < 600 else ("HTTP_ERROR", "BlazeMeter API request failed"))
+        return _summary_failure(code, f"{reason} (HTTP {status}).", http_status=status,
+                                retryable=status in (408, 429, 500, 502, 503, 504))
+    except httpx.TransportError:
+        return _summary_failure("TRANSPORT_ERROR", "Could not reach BlazeMeter.", retryable=True)
+    except Exception:
+        suffix = f" for run {run_id}" if run_id.isascii() and run_id.isdecimal() else ""
+        return _summary_failure("SUMMARY_FETCH_FAILED", f"Could not fetch summary{suffix}.")
 
     if not master or not summary:
-        return f"⚠️ No results available for run ID {run_id} (master or summary empty)."
+        return _summary_failure("NO_RESULTS", "No results available. The run or summary was empty.")
 
     # Safely extract key fields
     test_id = master.get("testId", "Unknown")
@@ -540,7 +571,7 @@ async def process_extracted_artifact_files(run_id: str, extracted_files: list, c
     Returns:
         Dict with processed file paths, errors. Updates context for downstream steps.
     """
-    result = {"errors": []}
+    result: Dict[str, Any] = {"errors": []}
     dest_folder = os.path.join(artifacts_base, str(run_id), "blazemeter")
     os.makedirs(dest_folder, exist_ok=True)
 
@@ -1036,7 +1067,7 @@ def get_ssl_verify_setting() -> Union[str, bool]:
 # ===============================================
 
 
-async def list_shared_folders(workspace_id: str = None) -> list:
+async def list_shared_folders(workspace_id: str | None = None) -> list:
     """
     Retrieve all shared folders for a BlazeMeter workspace.
 
@@ -1138,7 +1169,7 @@ async def get_shared_folder_files(folder_id: str) -> dict:
 async def upload_to_shared_folder(
     folder_id: str,
     path: str,
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """
     Upload one file **or** every allowed file in a directory to a BlazeMeter
@@ -1591,7 +1622,7 @@ async def create_test(
 async def upload_test_files(
     test_id: str,
     paths: List[str],
-    ctx: Context = None,
+    ctx: Context | None = None,
 ) -> dict:
     """Attach one or more local files to an existing BlazeMeter test.
 

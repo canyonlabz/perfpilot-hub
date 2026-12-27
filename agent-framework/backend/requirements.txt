@@ -22,6 +22,8 @@ ag-ui-protocol==1.0.0
 
 # MCP client
 fastmcp==4.2.10
+# Offline inline chat renderer, kept in sync with perfviz-mcp.
+prefab-ui==0.22.0
 
 # Web servers (A2A on port 8001, AG-UI on port 8002)
 fastapi>=0.115.0

@@ -50,11 +50,28 @@ log = logging.getLogger(__name__)
 # Namespace -> retry classification
 # ---------------------------------------------------------------------------
 
+PERFVIZ_DASHBOARD_TOOL = "perfviz_show_test_run_dashboard"
+
+
+def execution_tool_grants(config: dict[str, Any]) -> list[str]:
+    """Exact grants for registration and discovery, subject to Gateway availability."""
+    block = config.get("mcp_tools")
+    # Older configs predate the dashboard. An explicit empty list opts out.
+    if block is None:
+        block = {}
+    if not isinstance(block, dict):
+        return []
+    tools = block.get("allowed_tools", [PERFVIZ_DASHBOARD_TOOL])
+    if isinstance(tools, list) and PERFVIZ_DASHBOARD_TOOL in tools:
+        return [PERFVIZ_DASHBOARD_TOOL]
+    return []
+
+
 API_BASED_NAMESPACES: frozenset[str] = frozenset({
     "blazemeter", "datadog", "confluence",
 })
 CODE_BASED_NAMESPACES: frozenset[str] = frozenset({
-    "perfanalysis", "perfreport", "jmeter",
+    "perfanalysis", "perfreport", "jmeter", "perfviz",
     "perfmemory", "msteams", "sharepoint",
 })
 
@@ -170,31 +187,51 @@ def _is_stateful(tool_name: str) -> bool:
 # Tool wrapper factories (proper closure capture, no default-arg hack)
 # ---------------------------------------------------------------------------
 
-async def _call_gateway_tool(
+async def request_gateway_result(
     tool_name: str,
     gateway_url: str,
     kwargs: dict[str, Any],
-) -> str:
-    """One gateway round-trip with Web-UI JWT headers when present."""
+    *,
+    task_id: str | None,
+) -> tuple[dict[str, Any], Any]:
+    """Return dispatched arguments and the raw result before AG2 text conversion."""
     from fastmcp import Client
     from fastmcp.client.transports import StreamableHttpTransport
 
     from services.mcp_client import (
         prepare_mcp_call,
         resolve_mcp_http_headers,
-        task_id_from_tool_args,
     )
 
-    task_id = task_id_from_tool_args(kwargs)
     dispatch_args = await prepare_mcp_call(tool_name, kwargs, task_id=task_id)
     headers = await resolve_mcp_http_headers(task_id=task_id)
-    if headers:
-        transport = StreamableHttpTransport(url=gateway_url, headers=headers)
-        async with Client(transport) as c:
-            result = await c.call_tool(tool_name, dispatch_args)
-    else:
-        async with Client(gateway_url) as c:
-            result = await c.call_tool(tool_name, dispatch_args)
+    transport = StreamableHttpTransport(url=gateway_url, headers=headers) if headers else gateway_url
+    async with Client(transport) as c:
+        return dispatch_args, await c.call_tool(tool_name, dispatch_args)
+
+
+async def _call_gateway_tool(
+    tool_name: str,
+    gateway_url: str,
+    kwargs: dict[str, Any],
+) -> str:
+    """One gateway round-trip with Web-UI JWT headers when present."""
+    from services.mcp_client import task_id_from_tool_args
+
+    dispatch_args, result = await request_gateway_result(
+        tool_name, gateway_url, kwargs, task_id=task_id_from_tool_args(kwargs)
+    )
+    # The AG2 tool result is text. Keep the Prefab component tree out of model context.
+    if tool_name == PERFVIZ_DASHBOARD_TOOL and not result.is_error:
+        from services.helpers.dashboard_refs import record_dashboard
+
+        record_dashboard(dispatch_args.get("test_run_id"), getattr(result, "structured_content", None))
+        texts = []
+        for item in result.content:
+            text = getattr(item, "text", None)
+            if isinstance(text, str):
+                texts.append(text)
+        return "\n".join(texts) or "PerfViz returned no text summary."
     return _extract_and_normalize(result)
 
 

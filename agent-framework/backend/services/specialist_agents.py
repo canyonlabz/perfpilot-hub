@@ -21,6 +21,8 @@ import re
 from collections import defaultdict
 from typing import Any, Awaitable, Optional, cast
 
+from services.helpers.dashboard_refs import collect_dashboard_refs
+from services.mcp_tool_registry import PERFVIZ_DASHBOARD_TOOL
 from services.subscriptions import TaskEvent, broadcast as _broadcast
 from stores import task_store
 
@@ -147,11 +149,8 @@ EXECUTION_AGENT_TOOL_NAMES: tuple[str, ...] = (
     "provision_performance_test",
 )
 
-# MCP tool prefixes the execution-agent may call directly (pass-through).
-# Any tool whose name starts with one of these prefixes is routed to the
-# MCP gateway instead of the execution-agent Python module. This lets
-# end-users request specific MCP operations (e.g. blazemeter_get_public_report)
-# without going through the composite agent tools above.
+# Explicit MCP requests use the specialist LLM and its live tool catalog.
+# PerfViz is granted by exact tool name, never by namespace.
 EXECUTION_AGENT_MCP_PREFIXES: tuple[str, ...] = (
     "blazemeter_",
     "jmeter_",
@@ -351,7 +350,7 @@ async def _run_execution_agent(task: task_store.AgentTask, common: dict) -> dict
     is_mcp_name = (
         isinstance(tool, str)
         and tool
-        and any(tool.startswith(p) for p in EXECUTION_AGENT_MCP_PREFIXES)
+        and (tool.startswith(EXECUTION_AGENT_MCP_PREFIXES) or tool == PERFVIZ_DASHBOARD_TOOL)
     )
     is_intent_based = not isinstance(tool, str) or not tool
 
@@ -1124,8 +1123,12 @@ async def _run_mcp_specialist_agent(
     event_observer = build_persistence_observer(task.thread_id)
     extra_observers = (event_observer,) if event_observer is not None else ()
     try:
-        reply_text, raw_reply, tool_rounds, exit_reason, ctx_metrics = (
-            await _run_native_agent(
+        with collect_dashboard_refs(
+            enabled=agent_name == EXECUTION_AGENT_NAME
+            and payload.get("caller_surface") == "web_ui"
+            and bool(task.thread_id)
+        ) as dashboard_refs:
+            reply_text, raw_reply, tool_rounds, exit_reason, ctx_metrics = await _run_native_agent(
                 agent,
                 user_prompt=user_prompt,
                 secrets_hint=secrets_hint,
@@ -1136,7 +1139,6 @@ async def _run_mcp_specialist_agent(
                 context_budget=context_budget,
                 extra_observers=extra_observers,
             )
-        )
     except Exception as exc:
         log.exception("%s agent invocation failed for task %s", agent_name, task.task_id)
         raise RuntimeError(f"{agent_name} agent invocation failed: {exc}") from exc
@@ -1173,6 +1175,8 @@ async def _run_mcp_specialist_agent(
     envelope["reply_text"] = reply_text
     envelope["reply_raw"] = raw_reply
     envelope["tool_rounds"] = tool_rounds
+    if dashboard_refs:
+        envelope["dashboard_refs"] = dashboard_refs
     envelope["total_rounds"] = len(tool_rounds)
     envelope["exit_reason"] = exit_reason
     if ctx_metrics:
