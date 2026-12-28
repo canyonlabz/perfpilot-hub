@@ -24,7 +24,7 @@ def build_a2a_event_observer(payload: Any) -> Optional[Any]:
     orchestrator ingress uses. Returns ``None`` for a stateless request that
     carries no context id.
     """
-    from a2a.server.helpers.payload import extract_thread_id_from_payload
+    from a2a_protocol.server.helpers.payload import extract_thread_id_from_payload
 
     context_id = extract_thread_id_from_payload(payload)
     return build_persistence_observer(context_id)

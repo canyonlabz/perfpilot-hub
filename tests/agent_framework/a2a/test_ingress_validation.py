@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from a2a.server.helpers.normalize import (
+from a2a_protocol.server.helpers.normalize import (
     IngressValidationError,
     _normalize_a2a_v1_body,
 )
-from a2a.shared.parts_parser import parse_request_body
+from a2a_protocol.shared.parts_parser import parse_request_body
 
 
 def _valid_envelope(**message_overrides: object) -> dict:

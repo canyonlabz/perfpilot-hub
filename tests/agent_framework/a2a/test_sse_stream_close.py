@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from a2a.server.helpers.sse import sse_event_closes_stream
+from a2a_protocol.server.helpers.sse import sse_event_closes_stream
 from services.subscriptions import TaskEvent
 from stores.task_store import TERMINAL_STATUSES
 

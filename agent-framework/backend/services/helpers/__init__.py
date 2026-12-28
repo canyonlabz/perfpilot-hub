@@ -2,7 +2,7 @@
 
 Small, focused helpers that compose the primitives in ``core/`` and
 ``stores/`` into higher-level operations consumed by ``services/*``
-and ``a2a/server/*``. Each helper is designed around one specific
+and ``a2a_protocol/server/*``. Each helper is designed around one specific
 concern rather than one specific agent or ingress path, so the same
 helper can be reused across the A2A and Web-UI entry points.
 
@@ -13,7 +13,7 @@ tool-argument repair.
 
 Dependency direction (strict):
 
-    services/helpers/* → core/*, stores/*, a2a/shared/*, a2a/server/*
+    services/helpers/* → core/*, stores/*, a2a_protocol/shared/*, a2a_protocol/server/*
                          (plus sibling helpers, hitl_gates,
                          subscriptions, and orchestrator ContextVars
                          when needed)

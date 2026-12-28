@@ -1,8 +1,8 @@
-"""Unit tests for ``a2a.server.event_history`` (the A2A observer bind)."""
+"""Unit tests for ``a2a_protocol.server.event_history`` (the A2A observer bind)."""
 
 from __future__ import annotations
 
-from a2a.server.utils.event_history import build_a2a_event_observer
+from a2a_protocol.server.utils.event_history import build_a2a_event_observer
 
 
 def test_returns_none_for_stateless_request() -> None:

@@ -122,7 +122,7 @@ def extract_user_message_from_payload(payload: Any) -> Optional[str]:
             break
 
     # ── Step 4-5: Parts parsing ──
-    from a2a.shared import parts_parser
+    from a2a_protocol.shared import parts_parser
 
     parsed = parts_parser.parse_request_body(payload)
 

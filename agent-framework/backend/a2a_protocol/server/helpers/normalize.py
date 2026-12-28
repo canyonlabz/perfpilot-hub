@@ -76,7 +76,7 @@ def _normalize_a2a_v1_body(body: dict) -> dict:
           "_a2a_v1_resume_task_id": "existing-task-uuid"
         }
     """
-    from a2a.shared.models import Role, SendMessageRequest
+    from a2a_protocol.shared.models import Role, SendMessageRequest
 
     if _is_flat_legacy_body(body):
         raise IngressValidationError(

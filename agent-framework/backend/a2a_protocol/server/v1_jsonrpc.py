@@ -1,7 +1,7 @@
 """A2A v1.0.0 JSON-RPC 2.0 binding route.
 
-Registers POST /a2a/v1. Shared request logic lives in a2a.server.helpers
-and a2a.server.utils.
+Registers POST /a2a/v1. Shared request logic lives in a2a_protocol.server.helpers
+and a2a_protocol.server.utils.
 
 Receives a ctx dict from a2a_server.create_app() so this module never
 imports a2a_server directly.
@@ -17,23 +17,23 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
-from a2a.server.helpers.converters import (
+from a2a_protocol.server.helpers.converters import (
     _payload_context_id,
     _task_to_a2a_v1,
     _yield_task_event_sse,
 )
-from a2a.server.helpers.sse import sse_event_closes_stream
-from a2a.server.helpers.normalize import (
+from a2a_protocol.server.helpers.sse import sse_event_closes_stream
+from a2a_protocol.server.helpers.normalize import (
     IngressValidationError,
     _normalize_a2a_v1_body,
 )
-from a2a.server.helpers.wait import (
+from a2a_protocol.server.helpers.wait import (
     return_immediately_from_payload,
     start_task_and_maybe_wait,
 )
-from a2a.server.utils.context import ContextResolutionError
-from a2a.server.utils.headers import A2A_V1_AGENT_NAME, v1_response_headers
-from a2a.server.utils.request_log import log_jsonrpc_envelope
+from a2a_protocol.server.utils.context import ContextResolutionError
+from a2a_protocol.server.utils.headers import A2A_V1_AGENT_NAME, v1_response_headers
+from a2a_protocol.server.utils.request_log import log_jsonrpc_envelope
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
     _resolve_a2a_thread = ctx["resolve_a2a_thread"]
     _extract_subscriber_endpoints = ctx["extract_subscriber_endpoints"]
 
-    from a2a.shared.jsonrpc import (
+    from a2a_protocol.shared.jsonrpc import (
         JsonRpcError,
         JsonRpcRequest,
         a2a_error_data,
@@ -73,7 +73,7 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
         JSONRPC_INVALID_PARAMS,
         JSONRPC_PARSE_ERROR,
     )
-    from a2a.server.helpers.resume import (
+    from a2a_protocol.server.helpers.resume import (
         RESUME_ERROR_INVALID_PARAMS,
         RESUME_ERROR_TASK_NOT_FOUND,
         RESUME_ERROR_UNSUPPORTED_OPERATION,

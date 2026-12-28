@@ -36,7 +36,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from a2a.shared.media_types import (
+from a2a_protocol.shared.media_types import (
     MEDIA_ADO_TESTCASE,
     MEDIA_JSON,
     MEDIA_TEXT_MARKDOWN,
@@ -100,7 +100,7 @@ def normalize_parts_to_spec(parts: list[dict]) -> Optional[str]:
 def _resolve_media_type(part: dict) -> str:
     """Determine the effective mediaType for a Part.
 
-    Mirrors the resolution logic in ``a2a.shared.parts_parser._resolve_media_type``
+    Mirrors the resolution logic in ``a2a_protocol.shared.parts_parser._resolve_media_type``
     but is kept local to avoid coupling.
     """
     explicit = part.get("mediaType")

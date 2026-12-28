@@ -12,7 +12,7 @@ they did before this change.
 
 from __future__ import annotations
 
-from a2a.shared.parts_parser import ParsedRequest, parse_request_body
+from a2a_protocol.shared.parts_parser import ParsedRequest, parse_request_body
 
 
 # =============================================================================

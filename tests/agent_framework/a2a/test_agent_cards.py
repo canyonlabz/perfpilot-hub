@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from a2a.shared.models import AgentProvider
+from a2a_protocol.shared.models import AgentProvider
 from core.base_agent import (
     card_display_name,
     card_status,

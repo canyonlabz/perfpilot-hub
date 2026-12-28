@@ -21,7 +21,7 @@ this canonical shape::
     }
 
 The JSON-RPC binding has its own error format handled by
-``a2a.shared.jsonrpc``. This module covers the HTTP binding only.
+``a2a_protocol.shared.jsonrpc``. This module covers the HTTP binding only.
 
 Catalog discovery routes (``GET /agents``,
 ``GET /agents/{name}/.well-known/agent.json``) are unaffected — they

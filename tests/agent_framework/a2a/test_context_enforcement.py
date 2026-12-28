@@ -14,16 +14,16 @@ from uuid import uuid4
 import pytest
 from starlette.requests import Request
 
-from a2a.server.helpers.converters import (
+from a2a_protocol.server.helpers.converters import (
     _context_id_from_task_or_event,
     _task_to_a2a_v1,
 )
-from a2a.server.utils.context import (
+from a2a_protocol.server.utils.context import (
     ContextResolutionError,
     _resolve_a2a_thread,
     context_id_from_payload,
 )
-from a2a.server.utils.headers import v1_response_headers
+from a2a_protocol.server.utils.headers import v1_response_headers
 from stores import task_store, thread_store
 
 

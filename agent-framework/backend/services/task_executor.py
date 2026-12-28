@@ -454,7 +454,7 @@ async def _run_orchestrator(task: task_store.AgentTask, common: dict) -> dict:
     specialist tasks via ContextVars (``agent_session_id_var``,
     ``agent_thread_id_var``, ``agent_user_id_var``).
     """
-    from a2a.server.helpers.payload import (
+    from a2a_protocol.server.helpers.payload import (
         extract_resume_messages_from_payload,
         extract_thread_id_from_payload,
         extract_user_message_from_payload,
@@ -825,7 +825,7 @@ async def _invoke_orchestrator(
     # orchestrator turn's non-transient AG2 events to agent_stream_events,
     # keyed by the A2A context id derived from the payload. None for a
     # stateless request. `_run_native_agent` flushes it after `agent.ask`.
-    from a2a.server.utils.event_history import build_a2a_event_observer
+    from a2a_protocol.server.utils.event_history import build_a2a_event_observer
 
     event_observer = build_a2a_event_observer(payload)
     extra_observers = (
@@ -880,7 +880,7 @@ async def _invoke_orchestrator(
         and wait_enabled
         and delegated_task_ids
     ):
-        from a2a.server.helpers.wait import SETTLED_STATUSES
+        from a2a_protocol.server.helpers.wait import SETTLED_STATUSES
 
         pending: list[UUID] = []
         for child_id in delegated_task_ids:

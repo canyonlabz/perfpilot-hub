@@ -9,17 +9,17 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from a2a.server.helpers.converters import _task_to_a2a_v1
-from a2a.server.helpers.wait import return_immediately_from_payload
-from a2a.server.utils.headers import A2A_JSON_MEDIA_TYPE
-from a2a.shared.jsonrpc import (
+from a2a_protocol.server.helpers.converters import _task_to_a2a_v1
+from a2a_protocol.server.helpers.wait import return_immediately_from_payload
+from a2a_protocol.server.utils.headers import A2A_JSON_MEDIA_TYPE
+from a2a_protocol.shared.jsonrpc import (
     PUSH_NOTIFICATION_METHODS,
     is_supported_method,
     jsonrpc_success,
     parse_jsonrpc_request,
     push_notification_not_supported_error,
 )
-from a2a.shared.models import (
+from a2a_protocol.shared.models import (
     A2A_ERROR_PUSH_NOTIFICATION_NOT_SUPPORTED,
     SendMessageConfiguration,
     SendMessageResponse,
@@ -65,7 +65,7 @@ def test_send_message_jsonrpc_result_wraps_task() -> None:
 
 def test_send_message_response_model_wraps_task() -> None:
     task_dict = _task_to_a2a_v1(_make_task())
-    from a2a.shared.models import Task
+    from a2a_protocol.shared.models import Task
 
     wrapped = SendMessageResponse(task=Task.model_validate(task_dict))
     dumped = wrapped.model_dump(by_alias=True, exclude_none=True)

@@ -26,12 +26,12 @@ A2A v1.0.0 JSON-RPC 2.0 binding (Spec Section 9):
 
 Route registration for A2A v1 is delegated to sub-modules:
 
-    a2a.server.v1_jsonrpc  — register_a2a_v1_jsonrpc_route()
-    a2a.server.v1_rest     — register_a2a_v1_routes()
-    a2a.server.helpers     — normalize, converters, resume, payload
-    a2a.server.utils       — response headers, thread/context resolution
-    a2a.shared.errors      — google.rpc.Status error builders (HTTP binding)
-    a2a.shared.jsonrpc     — JSON-RPC 2.0 envelope, error helpers
+    a2a_protocol.server.v1_jsonrpc  — register_a2a_v1_jsonrpc_route()
+    a2a_protocol.server.v1_rest     — register_a2a_v1_routes()
+    a2a_protocol.server.helpers     — normalize, converters, resume, payload
+    a2a_protocol.server.utils       — response headers, thread/context resolution
+    a2a_protocol.shared.errors      — google.rpc.Status error builders (HTTP binding)
+    a2a_protocol.shared.jsonrpc     — JSON-RPC 2.0 envelope, error helpers
 
 Long-running task model:
 
@@ -76,7 +76,7 @@ from core import base_agent
 from stores import db, task_store
 from utils.paths import get_framework_dir
 from services.session_middleware import SessionMiddleware
-from a2a.server.utils import context
+from a2a_protocol.server.utils import context
 
 log = logging.getLogger(__name__)
 
@@ -127,8 +127,8 @@ def create_app() -> FastAPI:
 
     _register_routes(app)
 
-    from a2a.server.v1_jsonrpc import register_a2a_v1_jsonrpc_route
-    from a2a.server.v1_rest import register_a2a_v1_routes
+    from a2a_protocol.server.v1_jsonrpc import register_a2a_v1_jsonrpc_route
+    from a2a_protocol.server.v1_rest import register_a2a_v1_routes
     _a2a_v1_ctx = {
         "agents_config": agents_config,
         "base_agent": base_agent,

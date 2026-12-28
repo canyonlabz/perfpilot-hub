@@ -7,14 +7,14 @@ from typing import Any
 
 import pytest
 
-from a2a.server.utils.request_log import (
+from a2a_protocol.server.utils.request_log import (
     error_fields_from_jsonrpc,
     ids_from_jsonrpc_result,
     log_a2a_accept,
     log_a2a_reject,
     log_jsonrpc_envelope,
 )
-from a2a.shared.jsonrpc import a2a_error_data, jsonrpc_error, jsonrpc_success
+from a2a_protocol.shared.jsonrpc import a2a_error_data, jsonrpc_error, jsonrpc_success
 from utils.logging_config import log_event, otel_span_id, otel_trace_id
 
 

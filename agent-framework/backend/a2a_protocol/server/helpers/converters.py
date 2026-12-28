@@ -22,7 +22,7 @@ def _task_to_a2a_v1(task: task_store.AgentTask) -> dict:
     Phase 1 Pydantic models for structure and the state mapping for
     PerfPilot-to-A2A status translation.
     """
-    from a2a.shared.models import (
+    from a2a_protocol.shared.models import (
         Task,
         TaskStatus,
         a2a_timestamp,
@@ -72,7 +72,7 @@ def _task_to_a2a_v1(task: task_store.AgentTask) -> dict:
 
 def _reply_text_artifact(task_id: str, result: Any) -> Optional[Any]:
     """Build an A2A ``Artifact`` from ``result.reply_text`` when present."""
-    from a2a.shared.models import Artifact, Part
+    from a2a_protocol.shared.models import Artifact, Part
 
     if not result or not isinstance(result, dict):
         return None
@@ -136,7 +136,7 @@ def _task_event_to_a2a_v1_sse(
     ``TASK_STATE_INPUT_REQUIRED`` + §6.3 multi-turn interaction pattern:
     the client resumes by replying to the same ``taskId`` + ``contextId``.
     """
-    from a2a.shared.models import (
+    from a2a_protocol.shared.models import (
         Message,
         Part,
         Role,
@@ -204,7 +204,7 @@ def _task_event_to_a2a_v1_artifact_sse(
     ``reply_text`` artifact. Callers must emit this immediately before
     the terminal ``statusUpdate``.
     """
-    from a2a.shared.models import StreamResponse, TaskArtifactUpdateEvent
+    from a2a_protocol.shared.models import StreamResponse, TaskArtifactUpdateEvent
 
     if event.status != "completed":
         return None
@@ -251,7 +251,7 @@ def _yield_task_event_sse(
             "data": json.dumps(status_payload),
         })
     else:
-        from a2a.shared.jsonrpc import jsonrpc_sse_event
+        from a2a_protocol.shared.jsonrpc import jsonrpc_sse_event
 
         if artifact_payload:
             frames.append({

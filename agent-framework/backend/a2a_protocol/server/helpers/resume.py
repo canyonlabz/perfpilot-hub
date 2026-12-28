@@ -24,7 +24,7 @@ ingress paths where the SSE subscription must register before the task
 re-starts executing).
 
 Dependency direction: this module imports from ``stores/`` and
-``a2a/shared/``. It is not imported by any ``core/``, ``stores/``, or
+``a2a_protocol/shared/``. It is not imported by any ``core/``, ``stores/``, or
 ``services/`` module.
 """
 
@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 from uuid import UUID
 
-from a2a.shared.models import (
+from a2a_protocol.shared.models import (
     A2A_ERROR_NAMES,
     A2A_ERROR_TASK_NOT_FOUND,
     A2A_ERROR_UNSUPPORTED_OPERATION,
