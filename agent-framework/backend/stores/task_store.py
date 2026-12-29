@@ -153,11 +153,60 @@ async def get_task(task_id: UUID) -> Optional[AgentTask]:
     return _row_to_task(row) if row is not None else None
 
 
-async def mark_running(task_id: UUID) -> None:
+async def get_owned_task(task_id: UUID, user_id: Optional[str]) -> Optional[AgentTask]:
+    """Public task lookup. Missing identity and foreign tasks are indistinguishable."""
+    if not user_id:
+        return None
+    pool = await db.get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT t.* FROM agent_tasks t
+            JOIN agent_sessions s ON s.session_id = t.session_id
+            WHERE t.task_id = $1 AND s.user_id = $2
+            """,
+            task_id, user_id,
+        )
+    return _row_to_task(row) if row is not None else None
+
+
+async def cancel_owned_task(task_id: UUID, user_id: str, reason: str) -> list[AgentTask]:
+    """Claim cancellation once, then cancel active specialists in the same session."""
+    if not user_id:
+        return []
+    pool = await db.get_pool()
+    async with pool.acquire() as conn, conn.transaction():
+        parent = await conn.fetchrow(
+            """
+            UPDATE agent_tasks t
+            SET status = 'cancelled', error = $3::jsonb, completed_at = NOW(), updated_at = NOW()
+            FROM agent_sessions s
+            WHERE t.task_id = $1 AND t.session_id = s.session_id AND s.user_id = $2
+              AND t.status NOT IN ('completed', 'failed', 'cancelled', 'rejected')
+            RETURNING t.*
+            """,
+            task_id, user_id, json.dumps({"reason": reason}),
+        )
+        if parent is None:
+            return []
+        children = await conn.fetch(
+            """
+            UPDATE agent_tasks SET status = 'cancelled', error = $3::jsonb,
+                completed_at = NOW(), updated_at = NOW()
+            WHERE parent_task_id = $1 AND session_id = $2
+              AND status NOT IN ('completed', 'failed', 'cancelled', 'rejected')
+            RETURNING *
+            """,
+            task_id, parent["session_id"], json.dumps({"reason": reason}),
+        )
+    return [_row_to_task(row) for row in [*children, parent]]
+
+
+async def mark_running(task_id: UUID) -> bool:
     """Transition `pending -> running` and stamp `started_at = NOW()`."""
     pool = await db.get_pool()
     async with pool.acquire() as conn:
-        await conn.execute(
+        updated = await conn.execute(
             """
             UPDATE agent_tasks
             SET status = 'running',
@@ -168,13 +217,14 @@ async def mark_running(task_id: UUID) -> None:
             """,
             task_id,
         )
+    return updated.endswith(" 1")
 
 
-async def mark_completed(task_id: UUID, result: dict) -> None:
+async def mark_completed(task_id: UUID, result: dict) -> bool:
     """Transition any non-terminal task to `completed` with a result body."""
     pool = await db.get_pool()
     async with pool.acquire() as conn:
-        await conn.execute(
+        updated = await conn.execute(
             """
             UPDATE agent_tasks
             SET status = 'completed',
@@ -182,18 +232,19 @@ async def mark_completed(task_id: UUID, result: dict) -> None:
                 completed_at = NOW(),
                 updated_at = NOW()
             WHERE task_id = $1
-              AND status NOT IN ('completed', 'failed', 'cancelled')
+              AND status NOT IN ('completed', 'failed', 'cancelled', 'rejected')
             """,
             task_id,
             json.dumps(result or {}),
         )
+    return updated.endswith(" 1")
 
 
-async def mark_failed(task_id: UUID, error: dict) -> None:
+async def mark_failed(task_id: UUID, error: dict) -> bool:
     """Transition any non-terminal task to `failed` with an error body."""
     pool = await db.get_pool()
     async with pool.acquire() as conn:
-        await conn.execute(
+        updated = await conn.execute(
             """
             UPDATE agent_tasks
             SET status = 'failed',
@@ -201,11 +252,12 @@ async def mark_failed(task_id: UUID, error: dict) -> None:
                 completed_at = NOW(),
                 updated_at = NOW()
             WHERE task_id = $1
-              AND status NOT IN ('completed', 'failed', 'cancelled')
+              AND status NOT IN ('completed', 'failed', 'cancelled', 'rejected')
             """,
             task_id,
             json.dumps(error or {}),
         )
+    return updated.endswith(" 1")
 
 
 async def mark_cancelled(task_id: UUID, reason: Optional[str] = None) -> bool:
@@ -220,7 +272,7 @@ async def mark_cancelled(task_id: UUID, reason: Optional[str] = None) -> bool:
                 completed_at = NOW(),
                 updated_at = NOW()
             WHERE task_id = $1
-              AND status NOT IN ('completed', 'failed', 'cancelled')
+              AND status NOT IN ('completed', 'failed', 'cancelled', 'rejected')
             """,
             task_id,
             json.dumps({"reason": reason or "cancelled by client"}),

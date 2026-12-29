@@ -193,7 +193,44 @@ async def _inject_completion_message(task: task_store.AgentTask) -> None:
         )
 
 
+# Process-local like SSE subscriptions. Only committed transitions emit events.
+_active_runs: dict[UUID, asyncio.Task] = {}
+
+
+async def cancel_task(task_id: UUID, user_id: str, *, reason: str) -> None:
+    """Signal local workers and publish only committed cancellation transitions."""
+    changed = await task_store.cancel_owned_task(task_id, user_id, reason)
+    for task in changed:
+        worker = _active_runs.get(task.task_id)
+        if worker is not None and worker is not asyncio.current_task():
+            worker.cancel()
+    for task in changed:
+        await _broadcast(task.task_id, TaskEvent(
+            task_id=str(task.task_id),
+            session_id=str(task.session_id),
+            external_session_id=task.external_session_id,
+            agent_name=task.agent_name,
+            status="cancelled",
+            error=task.error,
+        ))
+    for task in changed:
+        if task.subscriber_endpoints:
+            await _deliver_webhooks(task)
+
+
 async def execute_task(task_id: UUID) -> None:
+    """Track the coroutine for cooperative cancellation, including specialist runs."""
+    worker = asyncio.current_task()
+    assert worker is not None
+    _active_runs[task_id] = worker
+    try:
+        await _execute_task(task_id)
+    finally:
+        if _active_runs.get(task_id) is worker:
+            del _active_runs[task_id]
+
+
+async def _execute_task(task_id: UUID) -> None:
     """Run the task end-to-end. Schedule with `asyncio.create_task(...)`."""
     # Local import matches the module's convention for core.* symbols
     # (keeps the file free of cycles if a future core submodule imports
@@ -217,7 +254,9 @@ async def execute_task(task_id: UUID) -> None:
     )
 
     try:
-        await task_store.mark_running(task.task_id)
+        # Resume already atomically transitioned input_required to running.
+        if task.status != "running" and not await task_store.mark_running(task.task_id):
+            return
         await _broadcast(task.task_id, TaskEvent(status="running", progress="started", **common))
 
         # Config-driven HITL gate: pause before executing if approval is
@@ -237,7 +276,8 @@ async def execute_task(task_id: UUID) -> None:
             task, on_progress=_hitl_progress,
         )
         if hitl_rejection is not None:
-            await task_store.mark_cancelled(task.task_id, reason=hitl_rejection)
+            if not await task_store.mark_cancelled(task.task_id, reason=hitl_rejection):
+                return
             await _broadcast(
                 task.task_id,
                 TaskEvent(
@@ -253,10 +293,12 @@ async def execute_task(task_id: UUID) -> None:
             raise_if_specialist_asks_for_input,
         )
         raise_if_specialist_asks_for_input(result)
-        await task_store.mark_completed(task.task_id, result)
+        if not await task_store.mark_completed(task.task_id, result):
+            return
         await _broadcast(task.task_id, TaskEvent(status="completed", result=result, **common))
     except asyncio.CancelledError:
-        await task_store.mark_cancelled(task.task_id, reason="execution cancelled")
+        if not await task_store.mark_cancelled(task.task_id, reason="execution cancelled"):
+            raise
         await _broadcast(
             task.task_id,
             TaskEvent(status="cancelled", error={"reason": "execution cancelled"}, **common),
@@ -275,12 +317,13 @@ async def execute_task(task_id: UUID) -> None:
             task_id,
             sig.reason_code,
         )
-        await task_store.mark_input_required(
+        if not await task_store.mark_input_required(
             task.task_id,
             question_text=sig.question_text,
             reason_code=sig.reason_code,
             reason_data=sig.reason_data,
-        )
+        ):
+            return
         await _broadcast(
             task.task_id,
             TaskEvent(
@@ -294,7 +337,8 @@ async def execute_task(task_id: UUID) -> None:
     except Exception as exc:
         log.exception("execute_task: task %s failed", task_id)
         error = {"type": type(exc).__name__, "message": str(exc)}
-        await task_store.mark_failed(task.task_id, error)
+        if not await task_store.mark_failed(task.task_id, error):
+            return
         await _broadcast(task.task_id, TaskEvent(status="failed", error=error, **common))
 
     # Reload to get the final terminal row (DB is source of truth) and fan out webhooks.

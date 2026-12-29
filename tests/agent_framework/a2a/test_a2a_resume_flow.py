@@ -11,7 +11,7 @@ Covers two layers:
      the follow-up message, and returns a discriminated
      ``ResumeResult`` for the ingress handlers to translate.
 
-The classifier is backed by ``stores.task_store`` (``get_task`` +
+The classifier is backed by ``stores.task_store`` (``get_owned_task`` +
 ``append_resume_message``), which are monkeypatched to in-memory fakes
 so these tests run DB-free.
 """
@@ -41,9 +41,9 @@ from stores import task_store
 # Fake task_store backing for try_handle_resume
 # =============================================================================
 # ``try_handle_resume`` interacts with task_store through two entry points
-# (``get_task`` and ``append_resume_message``). We replace both with fakes
+# (``get_owned_task`` and ``append_resume_message``). We replace both with fakes
 # that mirror asyncpg behaviour (``append_resume_message`` returns bool,
-# ``get_task`` returns Optional[AgentTask]) without needing a running
+# ``get_owned_task`` returns Optional[AgentTask]) without needing a running
 # database.
 
 
@@ -67,7 +67,7 @@ class _FakeStore:
     def add_task(self, task: task_store.AgentTask) -> None:
         self._tasks[task.task_id] = task
 
-    async def get_task(self, task_id: UUID) -> Optional[task_store.AgentTask]:
+    async def get_owned_task(self, task_id: UUID, user_id: str) -> Optional[task_store.AgentTask]:
         return self._tasks.get(task_id)
 
     async def append_resume_message(
@@ -108,7 +108,7 @@ class _FakeStore:
 
 @pytest.fixture
 def fake_store(monkeypatch: pytest.MonkeyPatch) -> _FakeStore:
-    """Monkeypatch ``stores.task_store.get_task`` + ``append_resume_message``.
+    """Monkeypatch ``stores.task_store.get_owned_task`` + ``append_resume_message``.
 
     Also patches the names re-imported into the ``a2a_protocol.server.helpers.resume``
     module namespace so the classifier sees the fakes.
@@ -116,7 +116,7 @@ def fake_store(monkeypatch: pytest.MonkeyPatch) -> _FakeStore:
     import a2a_protocol.server.helpers.resume as v1_resume_mod
 
     store = _FakeStore()
-    monkeypatch.setattr(task_store, "get_task", store.get_task)
+    monkeypatch.setattr(task_store, "get_owned_task", store.get_owned_task)
     monkeypatch.setattr(
         task_store, "append_resume_message", store.append_resume_message,
     )
@@ -228,7 +228,7 @@ async def test_resume_pass_through_when_no_resume_task_id(
     """A body with no ``_a2a_v1_resume_task_id`` returns ``pass_through``
     so the caller continues with the standard new-task flow."""
     body = {"message": "hello", "parts": []}
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_PASS_THROUGH
     assert fake_store.append_calls == []
 
@@ -249,7 +249,7 @@ async def test_resume_lookup_task_not_found_returns_a2a_error(
         "_a2a_v1_resume_task_id": str(uuid4()),
         "_a2a_v1_context_id": "ctx-001",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_ERROR
     assert result.error_code == RESUME_ERROR_TASK_NOT_FOUND
     assert result.http_status == 404
@@ -272,7 +272,7 @@ async def test_resume_task_not_in_input_required_state_returns_a2a_error(
         "_a2a_v1_resume_task_id": str(task.task_id),
         "_a2a_v1_context_id": "ctx-001",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_ERROR
     assert result.error_code == RESUME_ERROR_UNSUPPORTED_OPERATION
     assert result.http_status == 400
@@ -294,7 +294,7 @@ async def test_resume_task_running_state_returns_unsupported_operation(
         "_a2a_v1_resume_task_id": str(task.task_id),
         "_a2a_v1_context_id": "ctx-001",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_ERROR
     assert result.error_code == RESUME_ERROR_UNSUPPORTED_OPERATION
     assert result.error_metadata is not None
@@ -315,7 +315,7 @@ async def test_resume_mismatched_context_id_returns_a2a_error(
         "_a2a_v1_resume_task_id": str(task.task_id),
         "_a2a_v1_context_id": "ctx-wrong",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_ERROR
     assert result.error_code == RESUME_ERROR_INVALID_PARAMS
     assert result.http_status == 400
@@ -333,7 +333,7 @@ async def test_resume_malformed_uuid_returns_invalid_params(
         "message": "resume text",
         "_a2a_v1_resume_task_id": "not-a-uuid",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_ERROR
     assert result.error_code == RESUME_ERROR_INVALID_PARAMS
     assert fake_store.append_calls == []
@@ -354,7 +354,7 @@ async def test_resume_race_concurrent_append_returns_unsupported_operation(
         "_a2a_v1_resume_task_id": str(task.task_id),
         "_a2a_v1_context_id": "ctx-1",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_ERROR
     assert result.error_code == RESUME_ERROR_UNSUPPORTED_OPERATION
     # The append call was still issued; it's the SQL that short-circuited.
@@ -380,7 +380,7 @@ async def test_resume_appends_message_and_transitions_to_running(
         "_a2a_v1_resume_task_id": str(task.task_id),
         "_a2a_v1_context_id": "ctx-1",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_RESUMED
     assert result.task is not None
     assert result.task.status == "running"
@@ -411,7 +411,7 @@ async def test_resume_appends_parts_and_metadata_when_present(
         "_a2a_v1_resume_task_id": str(task.task_id),
         "_a2a_v1_context_id": "ctx-1",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_RESUMED
 
     _, message_part = fake_store.append_calls[0]
@@ -433,7 +433,7 @@ async def test_resume_tolerates_missing_context_id_on_body(
         "message": "no context id provided",
         "_a2a_v1_resume_task_id": str(task.task_id),
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_RESUMED
 
 
@@ -451,7 +451,7 @@ async def test_resume_tolerates_missing_context_id_on_task(
         "_a2a_v1_resume_task_id": str(task.task_id),
         "_a2a_v1_context_id": "ctx-anything",
     }
-    result = await try_handle_resume(body)
+    result = await try_handle_resume(body, user_id="alice")
     assert result.kind == RESUME_KIND_RESUMED
 
 

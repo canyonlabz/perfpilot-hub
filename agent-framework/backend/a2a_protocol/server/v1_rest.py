@@ -186,7 +186,10 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
             return httpexception_to_a2a(exc.status_code, exc.detail)
         try:
             body = _normalize_a2a_v1_body(body)
-            thread = await _resolve_a2a_thread(request, agent_name, body)
+            # Resume uses the stored thread. Never create one before authorization.
+            thread = None
+            if not body.get("_a2a_v1_resume_task_id"):
+                thread = await _resolve_a2a_thread(request, agent_name, body)
         except (IngressValidationError, ContextResolutionError) as exc:
             log_a2a_reject_from_exc(exc, method="SendMessage")
             return _context_error_to_rest(exc)
@@ -198,7 +201,7 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
         # A2A Â§6.3 resume check â€” if the inbound envelope carried
         # message.taskId, treat it as a follow-up to an existing
         # input_required task rather than minting a new one.
-        resume = await try_handle_resume(body)
+        resume = await try_handle_resume(body, user_id=request.state.user_id)
         if resume.kind == RESUME_KIND_ERROR:
             log_a2a_reject(
                 method="SendMessage",
@@ -259,7 +262,10 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
             return httpexception_to_a2a(exc.status_code, exc.detail)
         try:
             body = _normalize_a2a_v1_body(body)
-            thread = await _resolve_a2a_thread(request, agent_name, body)
+            # Resume uses the stored thread. Never create one before authorization.
+            thread = None
+            if not body.get("_a2a_v1_resume_task_id"):
+                thread = await _resolve_a2a_thread(request, agent_name, body)
         except (IngressValidationError, ContextResolutionError) as exc:
             log_a2a_reject_from_exc(exc, method="SendStreamingMessage")
             return _context_error_to_rest(exc)
@@ -270,7 +276,7 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
 
         # A2A Â§6.3 resume check â€” same classifier as send; the SSE
         # subscription + re-enqueue happens after the resume validates.
-        resume = await try_handle_resume(body)
+        resume = await try_handle_resume(body, user_id=request.state.user_id)
         if resume.kind == RESUME_KIND_ERROR:
             log_a2a_reject(
                 method="SendStreamingMessage",
@@ -306,11 +312,21 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
             # streams fall back to the ephemeral task_id — no thread row,
             # no persistence.
             context_id = _payload_context_id(task.payload) or str(task.task_id)
-            yield {
-                "event": "task",
-                "data": json.dumps(_task_to_a2a_v1(task)),
-            }
             try:
+                # A resumed task can be cancelled before its queue is attached.
+                initial = task
+                if resume.kind == RESUME_KIND_RESUMED:
+                    current = await task_store.get_owned_task(task.task_id, request.state.user_id)
+                    if current is None:
+                        return
+                    if current.status == "cancelled":
+                        initial = current
+                yield {
+                    "event": "task",
+                    "data": json.dumps(_task_to_a2a_v1(initial)),
+                }
+                if initial.status in task_store.TERMINAL_STATUSES:
+                    return
                 while True:
                     if await request.is_disconnected():
                         break
@@ -332,33 +348,6 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
             _stream(),
             headers=_v1_headers(),
         )
-
-    # -- GetTask (A2A v1 Section 11) -----------------------------------------
-    @app.get("/tasks/{task_id}", tags=["a2a-v1", "tasks"])
-    async def a2a_v1_get_task(task_id: str, request: Request) -> JSONResponse:
-        """Retrieve task status by ID (A2A v1 REST binding).
-
-        No ``agent_name`` in the path â€” looks up by ``task_id`` only.
-        """
-        try:
-            task_uuid = UUID(task_id)
-        except ValueError:
-            return http_bad_request(
-                "Malformed task_id",
-                reason="INVALID_ARGUMENT",
-                metadata={"taskId": task_id},
-            )
-
-        task = await task_store.get_task(task_uuid)
-        if task is None:
-            return http_task_not_found(task_id)
-
-        log_a2a_accept(
-            method="GetTask",
-            task_id=str(task.task_id),
-            context_id=_payload_context_id(task.payload),
-        )
-        return _rest_json(_task_to_a2a_v1(task))
 
     # -- ListTasks (A2A v1 Section 11) ---------------------------------------
     @app.get("/tasks", tags=["a2a-v1", "tasks"])
@@ -382,7 +371,7 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
                 metadata={"taskId": task_id},
             )
 
-        task = await task_store.get_task(task_uuid)
+        task = await task_store.get_owned_task(task_uuid, request.state.user_id)
         if task is None:
             return http_task_not_found(task_id)
 
@@ -403,11 +392,17 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
         queue = await task_executor.subscribe(task.task_id)
 
         async def _stream():
-            yield {
-                "event": "task",
-                "data": json.dumps(_task_to_a2a_v1(task)),
-            }
             try:
+                # A terminal transition may have won before subscribe().
+                current = await task_store.get_owned_task(task_uuid, request.state.user_id)
+                if current is None:
+                    return
+                yield {
+                    "event": "task",
+                    "data": json.dumps(_task_to_a2a_v1(current)),
+                }
+                if current.status in task_store.TERMINAL_STATUSES:
+                    return
                 while True:
                     if await request.is_disconnected():
                         break
@@ -430,6 +425,34 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
             headers=_v1_headers(),
         )
 
+    # Register after :subscribe so the generic path cannot swallow its suffix.
+    # -- GetTask (A2A v1 Section 11) -----------------------------------------
+    @app.get("/tasks/{task_id}", tags=["a2a-v1", "tasks"])
+    async def a2a_v1_get_task(task_id: str, request: Request) -> JSONResponse:
+        """Retrieve task status by ID (A2A v1 REST binding).
+
+        No ``agent_name`` in the path â€” looks up by ``task_id`` only.
+        """
+        try:
+            task_uuid = UUID(task_id)
+        except ValueError:
+            return http_bad_request(
+                "Malformed task_id",
+                reason="INVALID_ARGUMENT",
+                metadata={"taskId": task_id},
+            )
+
+        task = await task_store.get_owned_task(task_uuid, request.state.user_id)
+        if task is None:
+            return http_task_not_found(task_id)
+
+        log_a2a_accept(
+            method="GetTask",
+            task_id=str(task.task_id),
+            context_id=_payload_context_id(task.payload),
+        )
+        return _rest_json(_task_to_a2a_v1(task))
+
     # -- CancelTask (A2A v1 Section 11) --------------------------------------
     @app.post("/tasks/{task_id}:cancel", tags=["a2a-v1", "tasks"])
     async def a2a_v1_cancel_task(task_id: str, request: Request) -> JSONResponse:
@@ -443,13 +466,13 @@ def register_a2a_v1_routes(app: FastAPI, ctx: dict) -> None:
                 metadata={"taskId": task_id},
             )
 
-        task = await task_store.get_task(task_uuid)
+        task = await task_store.get_owned_task(task_uuid, request.state.user_id)
         if task is None:
             return http_task_not_found(task_id)
 
-        await task_store.mark_cancelled(task_uuid, reason="cancelled via A2A v1")
+        await task_executor.cancel_task(task_uuid, request.state.user_id, reason="cancelled via A2A v1")
 
-        refreshed = await task_store.get_task(task_uuid)
+        refreshed = await task_store.get_owned_task(task_uuid, request.state.user_id)
         if refreshed is None:
             refreshed = task
 

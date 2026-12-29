@@ -149,7 +149,10 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
         body = rpc.params
         try:
             body = _normalize_a2a_v1_body(body)
-            thread = await _resolve_a2a_thread(request, agent_name, body)
+            # Resume uses the stored thread. Never create one before authorization.
+            thread = None
+            if not body.get("_a2a_v1_resume_task_id"):
+                thread = await _resolve_a2a_thread(request, agent_name, body)
         except (IngressValidationError, ContextResolutionError) as exc:
             return _context_error_to_jsonrpc(exc, rpc.id)
         # ``thread`` is None for a stateless request (no client contextId).
@@ -160,7 +163,7 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
         # A2A §6.3 resume check — if the inbound envelope carried
         # message.taskId, treat it as a follow-up to an existing
         # input_required task rather than minting a new one.
-        resume = await try_handle_resume(body)
+        resume = await try_handle_resume(body, user_id=request.state.user_id)
         if resume.kind == RESUME_KIND_ERROR:
             return _resume_error_to_jsonrpc_response(resume, rpc.id)
         immediate = return_immediately_from_payload(body)
@@ -208,7 +211,7 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
                     "detail": f"Malformed task id: {task_id}",
                 }),
             )
-        task = await task_store.get_task(task_uuid)
+        task = await task_store.get_owned_task(task_uuid, request.state.user_id)
         if task is None:
             return task_not_found_error(rpc.id, task_id)
         return jsonrpc_success(rpc.id, _task_to_a2a_v1(task))
@@ -236,12 +239,12 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
                     "detail": f"Malformed task id: {task_id}",
                 }),
             )
-        task = await task_store.get_task(task_uuid)
+        task = await task_store.get_owned_task(task_uuid, request.state.user_id)
         if task is None:
             return task_not_found_error(rpc.id, task_id)
 
-        await task_store.mark_cancelled(task_uuid, reason="cancelled via A2A v1 JSON-RPC")
-        refreshed = await task_store.get_task(task_uuid)
+        await task_executor.cancel_task(task_uuid, request.state.user_id, reason="cancelled via A2A v1 JSON-RPC")
+        refreshed = await task_store.get_owned_task(task_uuid, request.state.user_id)
         if refreshed is None:
             refreshed = task
         return jsonrpc_success(rpc.id, _task_to_a2a_v1(refreshed))
@@ -257,7 +260,10 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
         body = rpc.params
         try:
             body = _normalize_a2a_v1_body(body)
-            thread = await _resolve_a2a_thread(request, agent_name, body)
+            # Resume uses the stored thread. Never create one before authorization.
+            thread = None
+            if not body.get("_a2a_v1_resume_task_id"):
+                thread = await _resolve_a2a_thread(request, agent_name, body)
         except (IngressValidationError, ContextResolutionError) as exc:
             return _logged_jsonrpc(
                 "SendStreamingMessage", rpc.id, _context_error_to_jsonrpc(exc, rpc.id),
@@ -269,7 +275,7 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
 
         # A2A §6.3 resume check — same classifier as send; the SSE
         # subscription + re-enqueue happens after the resume validates.
-        resume = await try_handle_resume(body)
+        resume = await try_handle_resume(body, user_id=request.state.user_id)
         if resume.kind == RESUME_KIND_ERROR:
             return _logged_jsonrpc(
                 "SendStreamingMessage",
@@ -304,11 +310,21 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
             # streams fall back to the ephemeral task_id — no thread row,
             # no persistence.
             context_id = _payload_context_id(task.payload) or str(task.task_id)
-            yield {
-                "event": "task",
-                "data": jsonrpc_sse_event(rpc.id, {"task": _task_to_a2a_v1(task)}),
-            }
             try:
+                # A resumed task can be cancelled before its queue is attached.
+                initial = task
+                if resume.kind == RESUME_KIND_RESUMED:
+                    current = await task_store.get_owned_task(task.task_id, request.state.user_id)
+                    if current is None:
+                        return
+                    if current.status == "cancelled":
+                        initial = current
+                yield {
+                    "event": "task",
+                    "data": jsonrpc_sse_event(rpc.id, {"task": _task_to_a2a_v1(initial)}),
+                }
+                if initial.status in task_store.TERMINAL_STATUSES:
+                    return
                 while True:
                     if await request.is_disconnected():
                         break
@@ -364,7 +380,7 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
                 ),
             )
 
-        task = await task_store.get_task(task_uuid)
+        task = await task_store.get_owned_task(task_uuid, request.state.user_id)
         if task is None:
             return _logged_jsonrpc(
                 "SubscribeToTask", rpc.id, task_not_found_error(rpc.id, task_id),
@@ -400,11 +416,17 @@ def register_a2a_v1_jsonrpc_route(app: FastAPI, ctx: dict) -> None:
         queue = await task_executor.subscribe(task.task_id)
 
         async def _sse():
-            yield {
-                "event": "task",
-                "data": jsonrpc_sse_event(rpc.id, {"task": _task_to_a2a_v1(task)}),
-            }
             try:
+                # A terminal transition may have won before subscribe().
+                current = await task_store.get_owned_task(task_uuid, request.state.user_id)
+                if current is None:
+                    return
+                yield {
+                    "event": "task",
+                    "data": jsonrpc_sse_event(rpc.id, {"task": _task_to_a2a_v1(current)}),
+                }
+                if current.status in task_store.TERMINAL_STATUSES:
+                    return
                 while True:
                     if await request.is_disconnected():
                         break

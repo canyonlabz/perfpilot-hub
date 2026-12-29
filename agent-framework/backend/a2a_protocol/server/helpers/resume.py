@@ -140,7 +140,7 @@ def _build_resume_message_part(body: dict) -> dict:
     return part
 
 
-async def try_handle_resume(body: dict) -> ResumeResult:
+async def try_handle_resume(body: dict, *, user_id: str) -> ResumeResult:
     """Classify the inbound body as pass-through, resumed, or error.
 
     On ``resumed`` outcome the resume message has already been appended
@@ -180,7 +180,7 @@ async def try_handle_resume(body: dict) -> ResumeResult:
             http_status=400,
         )
 
-    task = await task_store.get_task(task_uuid)
+    task = await task_store.get_owned_task(task_uuid, user_id)
     if task is None:
         return _error(
             code=RESUME_ERROR_TASK_NOT_FOUND,
@@ -263,7 +263,7 @@ async def try_handle_resume(body: dict) -> ResumeResult:
 
     # Re-read so the returned task reflects the new status + payload
     # (resume_messages appended, status=running, result cleared).
-    refreshed = await task_store.get_task(task_uuid)
+    refreshed = await task_store.get_owned_task(task_uuid, user_id)
     if refreshed is None:
         # Vanishingly rare — the row was deleted between append and
         # re-read. Treat as not-found.

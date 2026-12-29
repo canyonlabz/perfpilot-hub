@@ -139,9 +139,9 @@ class SessionMiddleware(BaseHTTPMiddleware):
                 (request.cookies.get(user_identity.COOKIE_TOKEN) or "").strip()
             )
             log.debug(
-                "SessionMiddleware resolved: path=%s user_id=%s source=%s "
+                "SessionMiddleware resolved: path=%s source=%s "
                 "needs_cookie_set=%s has_token_header=%s has_token_cookie=%s",
-                path, user_id, resolved.source,
+                path, resolved.source,
                 resolved.needs_cookie_set, has_token_header, has_token_cookie,
             )
 
@@ -181,10 +181,7 @@ class SessionMiddleware(BaseHTTPMiddleware):
 
         request.state.session_id = session.session_id
         request.state.external_session_id = session.external_session_id
-        # `session.user_id` is what got persisted (may differ from `user_id`
-        # only on re-used sessions where the row was created by an earlier
-        # request -- in which case the persisted owner is canonical).
-        request.state.user_id = session.user_id or user_id
+        request.state.user_id = user_id
 
         response = await call_next(request)
 
@@ -213,15 +210,15 @@ class SessionMiddleware(BaseHTTPMiddleware):
         """Return an existing session (touched) or a freshly created one."""
         if session_id is not None:
             existing = await session_store.get_session(session_id)
-            if existing is not None:
+            # A session ID correlates requests. It must never select the caller.
+            if existing is not None and user_id and existing.user_id == user_id:
                 await session_store.touch_session(existing.session_id)
                 return existing
             # Header named a session_id we do not recognize. Fall through and
             # create a new session; we deliberately do not honor caller-supplied
             # IDs to avoid letting an external party squat on session UUIDs.
             log.info(
-                "SessionMiddleware: ignoring unknown X-Session-Id %s; minting a new session",
-                session_id,
+                "SessionMiddleware: ignoring unavailable X-Session-Id; minting a new session",
             )
 
         return await session_store.create_session(

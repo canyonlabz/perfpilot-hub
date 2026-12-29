@@ -359,7 +359,12 @@ async def _standalone_create_task(
                 session_id, agent_name, status,
                 test_run_id, thread_id, payload, parent_task_id
             )
-            VALUES ($1, $2, 'pending', $3, $4, $5::jsonb, $6)
+            SELECT $1, $2, 'pending', $3, $4, $5::jsonb, $6::uuid
+            WHERE $6::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM agent_tasks
+                WHERE task_id = $6 AND session_id = $1 AND status = 'running'
+                FOR UPDATE
+            )
             RETURNING task_id, session_id, agent_name, status,
                       test_run_id, thread_id, parent_task_id, submitted_at
             """,
@@ -370,6 +375,8 @@ async def _standalone_create_task(
             json.dumps(payload),
             parent_task_id,
         )
+        if row is None:
+            raise RuntimeError("Parent task is no longer active")
         return {
             "task_id": row["task_id"],
             "session_id": row["session_id"],

@@ -65,7 +65,8 @@ async def wait_for_task_settled(
             continue
         if getattr(event, "status", None) in SETTLED_STATUSES:
             refreshed = await task_store.get_task(task_id)
-            if refreshed is not None:
+            # A proxied child can finish while its parent is still running.
+            if refreshed is not None and refreshed.status in SETTLED_STATUSES:
                 return refreshed
 
     raise RuntimeError(f"wait_for_task_settled exited without a settled task {task_id}")

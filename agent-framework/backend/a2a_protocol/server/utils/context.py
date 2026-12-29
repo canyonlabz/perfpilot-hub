@@ -83,11 +83,7 @@ async def _lookup_or_create_a2a_thread(
     """
     existing = await thread_store.get_thread(thread_id)
     if existing is not None:
-        if (
-            existing.user_id is not None
-            and user_id is not None
-            and existing.user_id != user_id
-        ):
+        if not user_id or existing.user_id != user_id:
             raise ContextResolutionError(
                 "message.contextId belongs to another user",
                 {"field": "message.contextId", "contextId": thread_id},
