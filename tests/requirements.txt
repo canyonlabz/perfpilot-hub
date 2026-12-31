@@ -13,3 +13,7 @@ pytest-mock>=3.14.0
 # here so `pip install -r tests/requirements.txt` works standalone
 # without also installing the full framework requirements.
 PyYAML>=6.0
+
+# PerfViz readers and dashboard tests. Match the PerfViz MCP runtime.
+pandas==2.3.3
+prefab-ui==0.22.0

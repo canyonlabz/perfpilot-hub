@@ -11,7 +11,7 @@ is expected to keep passing.
 
 ---
 
-## ⚡ Quick start
+## ⚡ Python quick start
 
 ### Option A — dedicated venv (recommended for regular contributors)
 
@@ -33,7 +33,7 @@ uv run --with-requirements tests/requirements.txt pytest tests/
 ### Running a specific subset
 
 ```powershell
-# All tests
+# All Python tests
 pytest tests/
 
 # One package
@@ -61,44 +61,75 @@ Test files mirror the source tree they cover:
 | `tests/agent_framework/services/test_task_executor_playwright_default.py` | `agent-framework/backend/services/task_executor.py` (specific regression scope) |
 | `tests/agent_framework/utils/test_config_loader.py` | `agent-framework/backend/utils/config_loader.py` |
 | `tests/agent_framework/agents/orchestrator/test_agent.py` | `agent-framework/backend/agents/orchestrator/agent.py` |
+| `tests/agent_framework/frontend/ui/app/page.test.tsx` | `agent-framework/frontend/ui/app/page.tsx` |
+| `tests/agent_framework/frontend/ui/app/api/copilotkit/route.test.ts` | `agent-framework/frontend/ui/app/api/copilotkit/route.ts` |
 
 Naming rules:
+
+- **Frontend files** use `<subject>.test.ts` or `<subject>.test.tsx` with
+  descriptive `it("...")` names.
 
 - **Folders** use underscores, not dashes: `agent_framework/` (Python
   module naming), not `agent-framework/` (the source-tree layout uses
   dashes because it is a project name, not a package name). The root
   `conftest.py` sets up `sys.path` so this mismatch is invisible to
   tests.
-- **Files** use `test_<subject>.py` where `<subject>` matches the
+- **Python files** use `test_<subject>.py` where `<subject>` matches the
   module being tested. When a test file covers a specific concern (not
   the whole module), add a suffix: `test_hitl_gates.py` for the whole
   module; `test_task_executor_playwright_default.py` for a scoped
   regression concern.
-- **Test functions** use `test_<what_it_verifies>`. Long descriptive
+- **Python test functions** use `test_<what_it_verifies>`. Long descriptive
   names are preferred over short cryptic ones — the test name IS the
   documentation.
 
 ---
 
-## 🏗️ Current state (scaffolding)
+## 🧪 Frontend tests (Vitest + jsdom)
 
-The pytest infrastructure (this README, `requirements.txt`, `pytest.ini`,
-`conftest.py`, and `agent_framework/conftest.py`) ships without test
-cases inside the leaf folders. That's intentional — the scaffolding
-lands first so the framework fix that requires it can ship, and the
-actual test cases are being written in a follow-up branch.
+The frontend tests live in [agent_framework/frontend/ui/](agent_framework/frontend/ui/).
+Run them from the UI package, where [vitest.config.mts](../agent-framework/frontend/ui/vitest.config.mts)
+defines test discovery and maps `@/` imports to the UI source tree. Pytest and
+Vitest run independently. Run both commands when a change spans both suites.
 
-When the follow-up lands, the first two test modules will be:
+### Install and run
 
-- `tests/agent_framework/services/test_hitl_gates.py`
-- `tests/agent_framework/services/test_task_executor_playwright_default.py`
+Use Node.js 25.2.1 or later and npm 11.6.2 or later, as specified in
+[package.json](../agent-framework/frontend/ui/package.json). Start at the repository root.
 
-The fixtures in `tests/agent_framework/conftest.py` (`hitl_store_mock`,
-`tmp_hitl_yaml`) are already implemented and ready for those modules to
-use.
+```powershell
+cd agent-framework/frontend/ui
+npm ci
+npm test
+```
 
-Running `pytest tests/` today prints "no tests ran" without errors —
-that confirms the scaffolding itself is healthy.
+Run `npm ci` on a fresh checkout or when the lockfile changes. It replaces
+the local `node_modules` directory. For subsequent runs, use `npm test` alone.
+Keep `package-lock.json` tracked alongside `package.json` so contributors
+and the frontend Docker build install the same dependency versions.
+
+### Run a subset or watch for changes
+
+From `agent-framework/frontend/ui/`, use a filename filter or start watch mode.
+
+```powershell
+npm test -- page.test.tsx
+npm test -- route.test.ts
+npx vitest --watch
+```
+
+### What the tests cover
+
+- [Page tests](agent_framework/frontend/ui/app/page.test.tsx) use React Testing
+  Library and jsdom to check session startup, saved thread selection, creation
+  of a first conversation, and state reset when switching threads.
+- [CopilotKit route tests](agent_framework/frontend/ui/app/api/copilotkit/route.test.ts)
+  run in Node.js. They check that concurrent requests forward their own cookie
+  tokens and that a later request without a token cannot reuse an earlier one.
+
+Use synthetic identities and mock external calls. These tests run without a
+browser, backend, or project credentials. Live browser-to-backend isolation
+requires a separate integration check.
 
 ---
 
@@ -106,7 +137,7 @@ that confirms the scaffolding itself is healthy.
 
 1. **No external services.** These are unit tests. They must NOT require
    a running Postgres, Redis, MCP server, or LLM endpoint. Every external
-   dependency must be mocked via `monkeypatch` or `pytest-mock`.
+   dependency must be mocked using pytest fixtures or Vitest mocks.
 2. **Fast.** The full suite should run in under 10 seconds on a
    developer laptop. If a test needs more than 100 ms, it probably needs
    a mock added.
@@ -119,7 +150,7 @@ that confirms the scaffolding itself is healthy.
 
 ---
 
-## 🔵 Adding a new test
+## 🔵 Adding a new Python test
 
 1. Find (or create) the right folder mirroring the source tree.
 2. Add or open `test_<subject>.py`.
@@ -135,9 +166,9 @@ that confirms the scaffolding itself is healthy.
 
 ---
 
-## 🔗 Test dependencies
+## 🔗 Python test dependencies
 
-Pinned in `tests/requirements.txt`. Kept intentionally minimal:
+Listed in `tests/requirements.txt`. Kept intentionally minimal:
 
 - `pytest` — the test runner
 - `pytest-asyncio` — for `async def` test functions (asyncio_mode is
