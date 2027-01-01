@@ -389,19 +389,34 @@ async def _standalone_create_task(
         await conn.close()
 
 
-async def _standalone_get_task(task_id: UUID) -> Optional[dict]:
-    """SELECT a task row using a standalone connection. Returns a plain dict."""
+def _task_caller_user_id() -> Optional[str]:
+    """Resolve task ownership from trusted caller state, never from tool arguments."""
+    # A2A must not inherit a Web UI caller if its session lookup failed.
+    if agent_request_source_var.get() == "a2a":
+        return agent_user_id_var.get()
+    return _caller_identity.get("user_id") or agent_user_id_var.get()
+
+
+async def _standalone_get_task(task_id: UUID, user_id: Optional[str]) -> Optional[dict]:
+    """SELECT a task row using a standalone connection. Returns a plain dict.
+
+    Match task_store.get_owned_task: missing identity, foreign tasks and
+    unknown tasks all return None. A user's session may change between turns.
+    """
+    if not user_id:
+        return None
     conn = await _get_standalone_conn()
     try:
         row = await conn.fetchrow(
             """
-            SELECT task_id, session_id, agent_name, status,
-                   test_run_id, thread_id, result, error,
-                   submitted_at, started_at, completed_at
-            FROM agent_tasks
-            WHERE task_id = $1
+            SELECT t.task_id, t.session_id, t.agent_name, t.status,
+                   t.test_run_id, t.thread_id, t.result, t.error,
+                   t.submitted_at, t.started_at, t.completed_at
+            FROM agent_tasks t
+            JOIN agent_sessions s ON s.session_id = t.session_id
+            WHERE t.task_id = $1 AND s.user_id = $2
             """,
-            task_id,
+            task_id, user_id,
         )
         if row is None:
             return None
@@ -1036,7 +1051,7 @@ async def check_task_status(
 ) -> str:
     """GET the current status of a previously-delegated task.
 
-    Always in-process via ``task_store.get_task()`` (no HTTP hop).
+    Always in-process via ``_standalone_get_task()`` (no HTTP hop), scoped to the caller.
 
     Returns:
         On success: the full task dict (``task_id``, ``status``,
@@ -1050,7 +1065,7 @@ async def check_task_status(
     log.debug("check_task_status: agent=%s task=%s", agent_name, task_id)
 
     try:
-        task_row = await _standalone_get_task(UUID(task_id))
+        task_row = await _standalone_get_task(UUID(task_id), _task_caller_user_id())
     except Exception as exc:
         log.warning("check_task_status error: %s", exc)
         return json.dumps({"ok": False, "error": {"type": type(exc).__name__, "message": str(exc)}})

@@ -321,7 +321,8 @@ async def test_check_task_status_adopts_successful_start_run_id(
     _prime_caller_identity(orch, test_run_id=old_id)
     child_task_id = uuid4()
 
-    async def _get_task(task_id: UUID) -> dict:
+    async def _get_task(task_id: UUID, user_id: str) -> dict:
+        assert user_id == "u-test"
         assert task_id == child_task_id
         return {
             "task_id": child_task_id,

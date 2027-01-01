@@ -76,10 +76,10 @@ def _request_mode() -> Optional[str]:
     return get_request_mode()
 
 
-async def _read_task(task_id: UUID) -> Optional[dict]:
+async def _read_task(task_id: UUID, user_id: Optional[str]) -> Optional[dict]:
     from agents.orchestrator.agent import _standalone_get_task
 
-    return await _standalone_get_task(task_id)
+    return await _standalone_get_task(task_id, user_id)
 
 
 def _is_terminal(status: str) -> bool:
@@ -168,6 +168,10 @@ async def wait_for_specialist(
     except (TypeError, ValueError, AttributeError) as exc:
         return _failure(exc)
 
+    from agents.orchestrator.agent import _task_caller_user_id
+
+    # Bind the same caller to every poll, including the final refresh.
+    user_id = _task_caller_user_id()
     timeout, interval = _budget(agent_name)
     register_in_turn_consumer(parsed)
     _log("wait_for_specialist_started", {
@@ -179,7 +183,7 @@ async def wait_for_specialist(
     started = time.monotonic()
     try:
         while True:
-            row = await _read_task(parsed)
+            row = await _read_task(parsed, user_id)
             if row is None:
                 _release(agent_name, task_id, "not_found", "not_found")
                 return _not_found(task_id)
@@ -188,7 +192,7 @@ async def wait_for_specialist(
                 return _terminal(agent_name, task_id, row)
             elapsed = time.monotonic() - started
             if _is_interrupted(status) or elapsed >= timeout:
-                fresh = await _read_task(parsed)
+                fresh = await _read_task(parsed, user_id)
                 if fresh is not None and _is_terminal(str(fresh.get("status") or "")):
                     return _terminal(agent_name, task_id, fresh)
                 if fresh is None:

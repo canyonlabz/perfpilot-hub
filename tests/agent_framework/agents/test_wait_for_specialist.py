@@ -93,7 +93,7 @@ def _install_reads(
     script = list(rows)
     seen = {"reads": 0, "sleeps": []}
 
-    async def _get(_task_id: Any) -> dict[str, Any] | None:
+    async def _get(_task_id: Any, _user_id: str | None) -> dict[str, Any] | None:
         seen["reads"] += 1
         if seen["reads"] > 4:
             raise AssertionError("wait kept polling past the scenario")
